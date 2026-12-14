@@ -1,45 +1,32 @@
 
 """
-CivicTrack V3 — Main HTTP Server
+CivicTrack V1 - Main HTTP Server
 
-Includes:
-- Citizen and employee authentication APIs
-- Administrator authentication and dashboard APIs
-- Employee approval and rejection
-- Email verification and verification-email delivery
-- Secure HTTP-only session cookies
-- Authenticated employee dashboard APIs
-- Existing complaint and tracking APIs
+Citizen website:
+    GET  /
+
+Citizen complaint APIs:
+    GET  /api/complaints
+    POST /api/complaints
+    GET  /api/complaints/{reference}/tracking
+
+Employee dashboard:
+    GET  /employee
+    GET  /api/employee/complaints
+    GET  /api/employee/complaints/{id}/updates
+    POST /api/employee/complaints/{id}/action
+
+Local development prototype.
+Employee actions are intentionally accessible without login.
 """
 
 import json
-import os
 
-from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from core.database import (
-    DATABASE_PATH,
-    initialize_database,
-)
-
-from services.auth_service import (
-    register_account,
-    authenticate_user,
-    create_session,
-    get_session_user,
-    revoke_session,
-    create_email_verification_token,
-    verify_email_token,
-    get_user_for_verification_resend,
-    can_resend_verification_email,
-)
-
-from services.email_service import (
-    send_verification_email,
-)
+from core.database import DATABASE_PATH, initialize_database
 
 from services.complaint_service import (
     submit_complaint,
@@ -51,37 +38,36 @@ from services.complaint_service import (
     get_public_tracking,
 )
 
-from services.admin_service import (
-    get_admin_overview,
-    decide_employee_account,
-)
-
 
 HOST = "127.0.0.1"
 PORT = 8000
 
 APP_DIR = Path(__file__).resolve().parent
 
-MAX_REQUEST_SIZE = 16384
-SESSION_COOKIE_NAME = "civictrack_session"
+MAX_REQUEST_SIZE = 32768
+
+DEMO_EMPLOYEE = {
+    "name": "CivicTrack Employee",
+    "department": "All Departments",
+}
+
+EMPLOYEE_SCOPE = "ALL"
 
 
 class CivicTrackHandler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
-
         super().__init__(
             *args,
             directory=str(APP_DIR),
             **kwargs,
         )
 
-
     # ==========================================
     # JSON RESPONSE
     # ==========================================
 
-    def send_json(self, status, data, headers=None):
+    def send_json(self, status, data):
 
         body = json.dumps(data).encode("utf-8")
 
@@ -99,234 +85,68 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         self.send_header("Cache-Control", "no-store")
 
-        for name, value in (headers or {}).items():
-
-            if name.lower() == "set-cookie" and isinstance(value, (list, tuple)):
-                for cookie_value in value:
-                    self.send_header(name, cookie_value)
-            else:
-                self.send_header(name, value)
-
         self.end_headers()
 
         self.wfile.write(body)
 
-
     # ==========================================
-    # JSON REQUEST READER
+    # JSON REQUEST
     # ==========================================
 
     def read_json(self):
 
         try:
-
             length = int(
                 self.headers.get("Content-Length", "0")
             )
-
         except ValueError:
-
             raise ValueError("Invalid request length.")
 
         if length <= 0 or length > MAX_REQUEST_SIZE:
-
             raise ValueError("Invalid or oversized request.")
 
         try:
-
-            data = json.loads(
-                self.rfile.read(length).decode("utf-8")
-            )
+            raw_data = self.rfile.read(length).decode("utf-8")
+            data = json.loads(raw_data)
 
         except (UnicodeDecodeError, json.JSONDecodeError):
-
             raise ValueError("Invalid JSON.")
 
         if not isinstance(data, dict):
-
             raise ValueError("JSON body must be an object.")
 
         return data
 
-
     # ==========================================
-    # SESSION COOKIE
-    # ==========================================
-
-    def get_session_token(self):
-
-        cookie = SimpleCookie()
-
-        try:
-
-            cookie.load(
-                self.headers.get("Cookie", "")
-            )
-
-        except Exception:
-
-            return None
-
-        morsel = cookie.get(SESSION_COOKIE_NAME)
-
-        return morsel.value if morsel else None
-
-
-    def build_session_cookie(self, token, max_age=604800):
-
-        cookie = SimpleCookie()
-
-        cookie[SESSION_COOKIE_NAME] = token
-
-        morsel = cookie[SESSION_COOKIE_NAME]
-
-        morsel["httponly"] = True
-        morsel["samesite"] = "Lax"
-        morsel["path"] = "/"
-        morsel["max-age"] = str(max_age)
-
-        # Enable Secure cookies when deployed over HTTPS.
-        if os.environ.get("CIVICTRACK_HTTPS") == "1":
-
-            morsel["secure"] = True
-
-        return cookie.output(header="").strip()
-
-
-    def is_same_origin_request(self):
-
-        origin = self.headers.get("Origin")
-        host = self.headers.get("Host")
-
-        if not origin or not host:
-            return False
-
-        parsed = urlsplit(origin)
-        expected_scheme = (
-            "https" if os.environ.get("CIVICTRACK_HTTPS") == "1" else "http"
-        )
-
-        return (
-            parsed.scheme == expected_scheme
-            and parsed.netloc.lower() == host.lower()
-            and not parsed.path.strip("/")
-            and not parsed.query
-            and not parsed.fragment
-        )
-
-
-    # ==========================================
-    # AUTHENTICATED USER
-    # ==========================================
-
-    def get_authenticated_user(self):
-
-        return get_session_user(
-            self.get_session_token()
-        )
-
-
-    # ==========================================
-    # EMPLOYEE ACCESS CONTROL
-    # ==========================================
-
-    def require_employee_user(self):
-
-        user = self.get_authenticated_user()
-
-        if user is None:
-
-            self.send_json(
-                401,
-                {"error": "Please sign in first."},
-            )
-
-            return None
-
-        if user["role"] not in ("employee", "admin"):
-
-            self.send_json(
-                403,
-                {"error": "Employee access required."},
-            )
-
-            return None
-
-        return user
-
-
-    # ==========================================
-    # ADMINISTRATOR ACCESS CONTROL
-    # ==========================================
-
-    def require_admin_user(self):
-
-        user = self.get_authenticated_user()
-
-        if user is None:
-
-            self.send_json(
-                401,
-                {"error": "Please sign in first."},
-            )
-
-            return None
-
-        if user["role"] != "admin":
-
-            self.send_json(
-                403,
-                {"error": "Administrator access required."},
-            )
-
-            return None
-
-        return user
-
-
-    # ==========================================
-    # STATIC FILE PATH SECURITY
+    # STATIC FILE SECURITY
     # ==========================================
 
     def translate_path(self, path):
 
-        url_path = unquote(
-            urlsplit(path).path
-        )
+        url_path = unquote(urlsplit(path).path)
 
         if url_path == "/":
-
             url_path = "/templates/index.html"
 
         elif url_path == "/employee":
-
             url_path = "/templates/employee_dashboard.html"
-
-        elif url_path == "/admin":
-
-            url_path = "/templates/admin_dashboard.html"
 
         requested = (
             APP_DIR / url_path.lstrip("/")
         ).resolve()
 
-        allowed = [
-
+        allowed_directories = [
             (APP_DIR / "templates").resolve(),
-
             (APP_DIR / "static").resolve(),
-
         ]
 
         if not any(
-            requested.is_relative_to(folder)
-            for folder in allowed
+            requested.is_relative_to(directory)
+            for directory in allowed_directories
         ):
-
             return str(APP_DIR / "__not_found__")
 
         return str(requested)
-
 
     def list_directory(self, path):
 
@@ -337,7 +157,6 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         return None
 
-
     # ==========================================
     # GET REQUESTS
     # ==========================================
@@ -346,222 +165,48 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         path = urlsplit(self.path).path
 
-
-        # ======================================
-        # FAVICON
-        # ======================================
-
+        # Favicon
         if path == "/favicon.ico":
-
             self.send_response(204)
             self.end_headers()
-
             return
 
-
-        # ======================================
-        # AUTHENTICATION: CURRENT USER
-        # ======================================
-
-        if path == "/api/auth/me":
-
-            try:
-
-                user = self.get_authenticated_user()
-
-                if user is None:
-
-                    self.send_json(
-                        401,
-                        {"error": "Not authenticated."},
-                    )
-
-                else:
-
-                    self.send_json(
-                        200,
-                        {"user": user},
-                    )
-
-            except Exception:
-
-                self.log_error("Session lookup error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not check authentication."},
-                )
-
+        # Citizen website
+        if path == "/":
+            self.path = "/templates/index.html"
+            super().do_GET()
             return
 
-
-        # ======================================
-        # ADMIN DASHBOARD PAGE
-        # Only administrators can access it.
-        # ======================================
-
-        if path in (
-            "/admin",
-            "/templates/admin_dashboard.html",
-        ):
-
-            try:
-
-                user = self.get_authenticated_user()
-
-                if user is None:
-
-                    self.send_response(302)
-
-                    self.send_header(
-                        "Location",
-                        "/templates/login.html",
-                    )
-
-                    self.send_header("Cache-Control", "no-store")
-
-                    self.end_headers()
-
-                    return
-
-                if user["role"] != "admin":
-
-                    self.send_json(
-                        403,
-                        {"error": "Administrator access required."},
-                    )
-
-                    return
-
-                self.path = "/templates/admin_dashboard.html"
-
-                super().do_GET()
-
-            except Exception:
-
-                self.log_error("Admin page authentication error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not verify administrator access."},
-                )
-
+        # Employee dashboard, no login
+        if path == "/employee":
+            self.path = "/templates/employee_dashboard.html"
+            super().do_GET()
             return
 
-
         # ======================================
-        # ADMIN DASHBOARD OVERVIEW API
-        # ======================================
-
-        if path == "/api/admin/overview":
-
-            user = self.require_admin_user()
-
-            if user is None:
-                return
-
-            try:
-
-                overview = get_admin_overview()
-
-                self.send_json(
-                    200,
-                    overview,
-                )
-
-            except Exception:
-
-                self.log_error("Admin overview error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not load administrator dashboard."},
-                )
-
-            return
-
-
-        # ======================================
-        # EMPLOYEE DASHBOARD PAGE
-        # ======================================
-
-        if path in (
-            "/employee",
-            "/templates/employee_dashboard.html",
-        ):
-
-            try:
-
-                user = self.get_authenticated_user()
-
-                if user is None:
-
-                    self.send_response(302)
-
-                    self.send_header(
-                        "Location",
-                        "/templates/login.html",
-                    )
-
-                    self.send_header("Cache-Control", "no-store")
-
-                    self.end_headers()
-
-                    return
-
-                if user["role"] not in ("employee", "admin"):
-
-                    self.send_json(
-                        403,
-                        {"error": "Employee access required."},
-                    )
-
-                    return
-
-                self.path = "/templates/employee_dashboard.html"
-
-                super().do_GET()
-
-            except Exception:
-
-                self.log_error("Employee page authentication error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not verify employee access."},
-                )
-
-            return
-
-
-        # ======================================
-        # CITIZEN COMPLAINT API
+        # CITIZEN COMPLAINTS
         # ======================================
 
         if path == "/api/complaints":
 
             try:
-
                 self.send_json(
                     200,
                     {
                         "complaints": list_complaints(),
-
                         "statistics": get_dashboard_statistics(),
                     },
                 )
 
             except Exception:
-
                 self.log_error("Could not retrieve complaints")
 
                 self.send_json(
                     500,
-                    {"error": "Database error."},
+                    {"error": "Could not retrieve complaints."},
                 )
 
             return
-
 
         # ======================================
         # PUBLIC COMPLAINT TRACKING
@@ -576,28 +221,20 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         ):
 
             try:
-
                 reference = unquote(parts[2])
 
                 tracking = get_public_tracking(reference)
 
                 if tracking is None:
-
                     self.send_json(
                         404,
                         {"error": "Complaint not found."},
                     )
-
                 else:
-
-                    self.send_json(
-                        200,
-                        tracking,
-                    )
+                    self.send_json(200, tracking)
 
             except Exception:
-
-                self.log_error("Citizen tracking error")
+                self.log_error("Public tracking error")
 
                 self.send_json(
                     500,
@@ -606,55 +243,31 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-
         # ======================================
         # EMPLOYEE DASHBOARD API
         # ======================================
 
         if path == "/api/employee/complaints":
 
-            user = self.require_employee_user()
-
-            if user is None:
-                return
-
             try:
+                result = get_employee_data(EMPLOYEE_SCOPE)
 
-                department = (
-                    "ALL"
-                    if user["role"] == "admin"
-                    else user["department"]
-                )
+                result["employee"] = DEMO_EMPLOYEE
 
-                result = get_employee_data(department)
-
-                result["employee"] = {
-
-                    "name": user["full_name"],
-
-                    "department": department,
-
-                }
-
-                self.send_json(
-                    200,
-                    result,
-                )
+                self.send_json(200, result)
 
             except Exception:
-
                 self.log_error("Employee dashboard error")
 
                 self.send_json(
                     500,
-                    {"error": "Could not load dashboard."},
+                    {"error": "Could not load employee dashboard."},
                 )
 
             return
 
-
         # ======================================
-        # EMPLOYEE COMPLAINT HISTORY API
+        # EMPLOYEE COMPLAINT HISTORY
         # ======================================
 
         if (
@@ -663,24 +276,12 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
             and parts[4] == "updates"
         ):
 
-            user = self.require_employee_user()
-
-            if user is None:
-                return
-
             try:
-
                 complaint_id = int(parts[3])
-
-                department = (
-                    "ALL"
-                    if user["role"] == "admin"
-                    else user["department"]
-                )
 
                 updates = get_employee_history(
                     complaint_id,
-                    department,
+                    EMPLOYEE_SCOPE,
                 )
 
                 self.send_json(
@@ -689,53 +290,41 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError:
-
                 self.send_json(
                     400,
                     {"error": "Invalid complaint ID."},
                 )
 
             except LookupError as error:
-
                 self.send_json(
                     404,
                     {"error": str(error)},
                 )
 
             except Exception:
-
                 self.log_error("Complaint history error")
 
                 self.send_json(
                     500,
-                    {"error": "Could not load history."},
+                    {"error": "Could not load complaint history."},
                 )
 
             return
 
-
         # ======================================
-        # UNKNOWN API ENDPOINTS
+        # UNKNOWN API
         # ======================================
 
         if path.startswith("/api/"):
-
             self.send_json(
                 404,
                 {"error": "API endpoint not found."},
             )
-
             return
 
-
-        # ======================================
-        # OTHER WEBSITE RESOURCES
-        # ======================================
-
+        # Other static website resources
         self.path = path
-
         super().do_GET()
-
 
     # ==========================================
     # POST REQUESTS
@@ -745,372 +334,35 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         path = urlsplit(self.path).path
 
-
-        # ======================================
-        # ACCOUNT LOGOUT
-        # Does not require a JSON request body.
-        # ======================================
-
-        if path == "/api/auth/logout":
-
-            try:
-
-                token = self.get_session_token()
-
-                if token:
-
-                    revoke_session(token)
-
-                self.send_json(
-                    200,
-                    {"message": "Logged out successfully."},
-                    headers={
-                        "Set-Cookie": self.build_session_cookie("", 0)
-                    },
-                )
-
-            except Exception:
-
-                self.log_error("Logout error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not complete logout."},
-                )
-
+        # Only these endpoints accept POST requests.
+        if path != "/api/complaints" and not (
+            path.startswith("/api/employee/complaints/")
+            and path.endswith("/action")
+        ):
+            self.send_json(
+                404,
+                {"error": "Endpoint not found."},
+            )
             return
 
-
-        # ======================================
-        # READ JSON REQUEST
-        # ======================================
-
+        # Read JSON body
         try:
-
             data = self.read_json()
 
         except ValueError as error:
-
             self.send_json(
                 400,
                 {"error": str(error)},
             )
-
             return
-
-
-        # ======================================
-        # RESEND EMAIL VERIFICATION
-        # Generic response avoids exposing whether an address is registered.
-        # At most one replacement token is issued per minute per account.
-        # ======================================
-
-        if path == "/api/auth/resend-verification":
-
-            if not self.is_same_origin_request():
-                self.send_json(403, {"error": "Cross-origin request rejected."})
-                return
-
-            email = data.get("email")
-            generic_message = (
-                "If this account exists and still needs verification, "
-                "a new link will arrive shortly."
-            )
-
-            try:
-                user = get_user_for_verification_resend(email)
-                if user and not user["email_verified"] and can_resend_verification_email(user["id"]):
-                    verification_token = create_email_verification_token(user["id"])
-                    send_verification_email(
-                        user["email"],
-                        user["full_name"],
-                        verification_token,
-                    )
-            except Exception:
-                # Keep the public response generic to avoid account enumeration.
-                self.log_error("Verification resend processing error")
-
-            self.send_json(200, {"message": generic_message})
-            return
-
-
-        # ======================================
-        # EMAIL VERIFICATION
-        # ======================================
-
-        if path == "/api/auth/verify-email":
-
-            try:
-
-                token = data.get("token")
-
-                verified = verify_email_token(token)
-
-                if not verified:
-
-                    self.send_json(
-                        400,
-                        {
-                            "error": (
-                                "Verification link is invalid, "
-                                "expired, or already used."
-                            )
-                        },
-                    )
-
-                    return
-
-                self.send_json(
-                    200,
-                    {
-                        "message": (
-                            "Email verified successfully. "
-                            "You can now sign in."
-                        )
-                    },
-                )
-
-            except Exception:
-
-                self.log_error("Email verification error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not verify email address."},
-                )
-
-            return
-
-
-        # ======================================
-        # ADMIN EMPLOYEE APPROVAL API
-        # Only administrators can approve or
-        # reject employee registrations.
-        # ======================================
-
-        parts = path.strip("/").split("/")
-
-        if (
-            len(parts) == 5
-            and parts[:3] == ["api", "admin", "employees"]
-            and parts[4] == "decision"
-        ):
-
-            user = self.require_admin_user()
-
-            if user is None:
-                return
-
-            try:
-
-                employee_id = int(parts[3])
-
-                action = data.get("action")
-
-                result = decide_employee_account(
-                    employee_id,
-                    action,
-                )
-
-                self.send_json(
-                    200,
-                    {
-                        "message": (
-                            "Employee account "
-                            + result["account_status"]
-                            + " successfully."
-                        ),
-                        "result": result,
-                    },
-                )
-
-            except ValueError as error:
-
-                self.send_json(
-                    400,
-                    {"error": str(error)},
-                )
-
-            except LookupError as error:
-
-                self.send_json(
-                    404,
-                    {"error": str(error)},
-                )
-
-            except Exception:
-
-                self.log_error("Admin employee decision error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not update employee account."},
-                )
-
-            return
-
-
-        # ======================================
-        # CITIZEN / EMPLOYEE REGISTRATION
-        # ======================================
-
-        if path == "/api/auth/register":
-
-            # First, create the account.
-            # Account creation is independent of email delivery.
-
-            try:
-
-                user = register_account(data)
-
-            except ValueError as error:
-
-                self.send_json(
-                    400,
-                    {"error": str(error)},
-                )
-
-                return
-
-            except Exception:
-
-                self.log_error("Account registration error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not create account."},
-                )
-
-                return
-
-
-            # Next, generate a verification token
-            # and send the verification email.
-
-            try:
-
-                verification_token = create_email_verification_token(
-                    user["id"]
-                )
-
-                send_verification_email(
-                    user["email"],
-                    user["full_name"],
-                    verification_token,
-                )
-
-            except Exception:
-
-                self.log_error(
-                    "Verification email delivery error"
-                )
-
-                self.send_json(
-                    503,
-                    {
-                        "error": (
-                            "Your account was created, but we could "
-                            "not send the verification email. "
-                            "Please try again later."
-                        ),
-
-                        "account_created": True,
-                    },
-                )
-
-                return
-
-
-            # Registration and email delivery succeeded.
-
-            self.send_json(
-                201,
-                {
-                    "message": (
-                        "Account created successfully. "
-                        "Check your inbox for the verification link "
-                        "before signing in."
-                    ),
-
-                    "user": user,
-                },
-            )
-
-            return
-
-
-        # ======================================
-        # ACCOUNT LOGIN
-        # ======================================
-
-        if path == "/api/auth/login":
-
-            try:
-
-                user = authenticate_user(
-                    data.get("identifier"),
-                    data.get("password"),
-                )
-
-                # Email verification is required before sessions.
-                if not user["email_verified"]:
-
-                    raise PermissionError(
-                        "Please verify your email address before signing in."
-                    )
-
-                token = create_session(user["id"])
-
-                self.send_json(
-                    200,
-                    {
-                        "message": "Login successful.",
-
-                        "user": user,
-                    },
-                    headers={
-                        "Set-Cookie": self.build_session_cookie(token)
-                    },
-                )
-
-            except PermissionError as error:
-
-                self.send_json(
-                    403,
-                    {"error": str(error)},
-                )
-
-            except ValueError:
-
-                self.send_json(
-                    401,
-                    {
-                        "error": "Invalid email, username or password."
-                    },
-                )
-
-            except Exception:
-
-                self.log_error("Login error")
-
-                self.send_json(
-                    500,
-                    {"error": "Could not process login."},
-                )
-
-            return
-
 
         # ======================================
         # CITIZEN COMPLAINT SUBMISSION
-        # Authentication ownership will be added
-        # in the next complaint integration phase.
         # ======================================
 
         if path == "/api/complaints":
 
             try:
-
                 complaint = submit_complaint(data)
 
                 self.send_json(
@@ -1119,14 +371,12 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     400,
                     {"error": str(error)},
                 )
 
             except Exception:
-
                 self.log_error("Complaint creation error")
 
                 self.send_json(
@@ -1136,11 +386,11 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
+        # ======================================
+        # EMPLOYEE ACTIONS
+        # ======================================
 
-        # ======================================
-        # EMPLOYEE ACTION
-        # Requires an authenticated employee.
-        # ======================================
+        parts = path.strip("/").split("/")
 
         if (
             len(parts) == 5
@@ -1148,30 +398,17 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
             and parts[4] == "action"
         ):
 
-            user = self.require_employee_user()
-
-            if user is None:
-                return
-
             try:
-
                 complaint_id = int(parts[3])
 
                 action = data.get("action")
-
                 message = data.get("message", "")
-
-                department = (
-                    "ALL"
-                    if user["role"] == "admin"
-                    else user["department"]
-                )
 
                 result = employee_action(
                     complaint_id,
                     action,
-                    user["full_name"],
-                    department,
+                    DEMO_EMPLOYEE["name"],
+                    EMPLOYEE_SCOPE,
                     message,
                 )
 
@@ -1181,41 +418,32 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     400,
                     {"error": str(error)},
                 )
 
             except LookupError as error:
-
                 self.send_json(
                     404,
                     {"error": str(error)},
                 )
 
             except PermissionError as error:
-
                 self.send_json(
                     403,
                     {"error": str(error)},
                 )
 
             except Exception:
-
                 self.log_error("Employee action error")
 
                 self.send_json(
                     500,
-                    {"error": "Could not process action."},
+                    {"error": "Could not process employee action."},
                 )
 
             return
-
-
-        # ======================================
-        # UNKNOWN POST ENDPOINT
-        # ======================================
 
         self.send_json(
             404,
@@ -1237,44 +465,44 @@ def main():
     )
 
     print()
-    print("======================================")
-    print("          CIVICTRACK V3")
-    print("       AUTHENTICATION BACKEND")
-    print("======================================")
+    print("==========================================")
+    print("             CIVICTRACK V1")
+    print("          CIVIC MANAGEMENT SYSTEM")
+    print("==========================================")
     print()
-    print(f"Citizen website: http://{HOST}:{PORT}/")
-    print(f"Login page: http://{HOST}:{PORT}/templates/login.html")
+
+    print(f"Citizen website:    http://{HOST}:{PORT}/")
     print(f"Employee dashboard: http://{HOST}:{PORT}/employee")
-    print(f"Admin dashboard: http://{HOST}:{PORT}/admin")
+
+    print()
     print(f"Database: {DATABASE_PATH}")
+
     print()
-    print("Authentication APIs:")
-    print("POST /api/auth/register")
-    print("POST /api/auth/verify-email")
-    print("POST /api/auth/login")
-    print("GET  /api/auth/me")
-    print("POST /api/auth/logout")
+    print("Employee workflow:")
+    print("  1. Review complaints")
+    print("  2. Approve or reject")
+    print("  3. Take responsibility")
+    print("  4. Add progress updates")
+    print("  5. Mark complaints resolved")
+    print("  6. View complaint history")
+
     print()
-    print("Administrator APIs:")
-    print("GET  /api/admin/overview")
-    print("POST /api/admin/employees/{id}/decision")
+    print("Employee access: No login required")
+    print("Server scope: Local development only")
     print()
     print("Press Ctrl+C to stop.")
+    print()
 
     try:
-
         server.serve_forever()
 
     except KeyboardInterrupt:
-
-        print("\nShutting down...")
+        print("\nShutting down CivicTrack...")
 
     finally:
-
         server.server_close()
 
 
 if __name__ == "__main__":
-
     main()
 
