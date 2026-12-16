@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Explore and track community complaints on CivicTrack.">
+    <meta name="theme-color" content="#070B18">
+    <meta name="color-scheme" content="dark">
+
+    <title>Community Complaints | CivicTrack</title>
+
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/language.css">
+    <link rel="stylesheet" href="/static/css/motion.css">
+    <link rel="stylesheet" href="/static/css/v4-theme.css">
+
+    <script src="/static/js/i18n.js" defer></script>
+    <script src="/static/js/complaints.js" defer></script>
+    <script src="/static/js/motion.js" defer></script>
+
+    <style>
+        .complaints-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 24px 0;
+        }
+
+        .complaints-toolbar input,
+        .complaints-toolbar select {
+            flex: 1;
+            min-width: 190px;
+            padding: 13px 15px;
+            border: 1px solid #26334d;
+            border-radius: 10px;
+            background: #0d1528;
+            color: #e5edff;
+            font: inherit;
+        }
+
+        .complaint-list {
+            display: grid;
+            gap: 16px;
+        }
+
+        .complaint-card {
+            padding: 22px;
+            border: 1px solid #24334e;
+            border-radius: 14px;
+            background: #0c1426;
+        }
+
+        .complaint-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .complaint-reference {
+            color: #8fa6d1;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+        }
+
+        .complaint-card h3 {
+            margin: 8px 0;
+            color: #edf3ff;
+        }
+
+        .complaint-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px 18px;
+            margin: 14px 0;
+            color: #9aabc8;
+            font-size: 0.88rem;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 11px;
+            border-radius: 20px;
+            background: #1d2b43;
+            color: #d8e5ff;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
+        .status-pending-review {
+            background: #49351a;
+            color: #ffd18a;
+        }
+
+        .status-approved {
+            background: #183c50;
+            color: #8edbff;
+        }
+
+        .status-in-progress {
+            background: #342a58;
+            color: #c7b4ff;
+        }
+
+        .status-resolved {
+            background: #173e32;
+            color: #91edbd;
+        }
+
+        .status-rejected {
+            background: #4a252d;
+            color: #ffabb5;
+        }
+
+        .complaint-description {
+            color: #b8c5dc;
+            line-height: 1.7;
+            margin: 14px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .complaint-details {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid #26334d;
+            color: #aebed8;
+            line-height: 1.8;
+        }
+
+        .details-button {
+            padding: 9px 14px;
+            border: 1px solid #344969;
+            border-radius: 8px;
+            background: #172641;
+            color: #dce8ff;
+            cursor: pointer;
+        }
+
+        .complaints-empty {
+            padding: 35px 20px;
+            text-align: center;
+            color: #9aabc8;
+        }
+
+        .complaints-count {
+            color: #9aabc8;
+            margin-bottom: 15px;
+        }
+
+        @media (max-width: 600px) {
+            .complaint-card {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="navbar" id="site-header">
+    <a href="/" class="brand" aria-label="CivicTrack home">
+        <span class="brand-icon" aria-hidden="true">C</span>
+        <span class="brand-text">
+            CivicTrack
+            <small>PUBLIC SERVICE PORTAL</small>
+        </span>
+    </a>
+
+    <nav class="navigation" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/templates/dashboard.html">Dashboard</a>
+        <a href="/templates/report.html">Report Issue</a>
+        <a href="/templates/complaints.html">Complaints</a>
+        <a href="/employee">Employee Portal</a>
+    </nav>
+
+    <div class="language-control">
+        <label for="language-selector">Language</label>
+        <select id="language-selector" aria-label="Choose language">
+            <option value="en">English</option>
+            <option value="kn" lang="kn">ಕನ್ನಡ</option>
+            <option value="hi" lang="hi">हिन्दी</option>
+            <option value="ta" lang="ta">தமிழ்</option>
+        </select>
+    </div>
+</header>
+
+<main class="container" style="margin-top: 38px;">
+
+    <section class="section">
+        <div class="section-heading">
+            <div>
+                <span class="eyebrow">PUBLIC RECORDS</span>
+                <h2>Community Complaints</h2>
+                <p class="muted">
+                    Explore reported civic issues and follow their progress.
+                </p>
+            </div>
+
+            <span class="demo-label">LIVE DATABASE</span>
+        </div>
+
+        <div class="complaints-toolbar">
+            <input
+                type="search"
+                id="complaint-search"
+                placeholder="Search complaints, references, locations..."
+                aria-label="Search complaints"
+            >
+
+            <select id="status-filter" aria-label="Filter by status">
+                <option value="all">All statuses</option>
+                <option value="Pending Review">Pending Review</option>
+                <option value="Approved">Approved</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Rejected">Rejected</option>
+            </select>
+
+            <button type="button" id="refresh-complaints" class="primary-button">
+                Refresh
+            </button>
+        </div>
+
+        <p id="complaints-count" class="complaints-count" aria-live="polite">
+            Loading complaints...
+        </p>
+
+        <div id="complaint-list" class="complaint-list" aria-live="polite">
+            <div class="panel complaints-empty">Loading community records...</div>
+        </div>
+    </section>
+
+    <section class="panel section" style="margin-top: 30px;">
+        <h3>Have an issue to report?</h3>
+        <p class="muted">
+            Help improve your community by reporting a civic issue.
+        </p>
+        <a href="/templates/report.html" class="submit-button">
+            Report an Issue →
+        </a>
+    </section>
+
+</main>
+
+<footer class="footer">
+    <div>
+        <strong>CivicTrack</strong>
+        <p>Building better communities together.</p>
+    </div>
+    <span>CivicTrack V4 · Visual Revolution</span>
+</footer>
+
+</body>
+</html>
+

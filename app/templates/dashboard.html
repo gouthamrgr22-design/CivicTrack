@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="CivicTrack Community Dashboard — Live overview of civic complaints.">
+    <meta name="theme-color" content="#070B18">
+    <meta name="color-scheme" content="dark">
+
+    <title>Community Dashboard | CivicTrack</title>
+
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/language.css">
+    <link rel="stylesheet" href="/static/css/motion.css">
+    <link rel="stylesheet" href="/static/css/v4-theme.css">
+
+    <script src="/static/js/i18n.js" defer></script>
+    <script src="/static/js/dashboard.js" defer></script>
+    <script src="/static/js/motion.js" defer></script>
+</head>
+
+<body>
+
+    <header class="navbar" id="site-header">
+
+        <a href="/" class="brand" aria-label="CivicTrack home">
+            <span class="brand-icon" aria-hidden="true">C</span>
+            <span class="brand-text">
+                CivicTrack
+                <small>PUBLIC SERVICE PORTAL</small>
+            </span>
+        </a>
+
+        <nav class="navigation" aria-label="Main navigation">
+            <a href="/" data-i18n="navigation.home">Home</a>
+            <a href="/templates/dashboard.html" data-i18n="navigation.dashboard">Dashboard</a>
+            <a href="/templates/report.html" data-i18n="navigation.report">Report Issue</a>
+            <a href="/templates/complaints.html" data-i18n="navigation.complaints">Complaints</a>
+            <a href="/employee">Employee Portal</a>
+            <a href="/templates/login.html" data-i18n="navigation.login">Login</a>
+        </nav>
+
+        <div class="language-control">
+            <label for="language-selector" data-i18n="language.label">Language</label>
+            <select
+                id="language-selector"
+                aria-label="Choose language"
+                data-i18n-aria="language.selectLabel"
+            >
+                <option value="en">English</option>
+                <option value="kn" lang="kn">ಕನ್ನಡ</option>
+                <option value="hi" lang="hi">हिन्दी</option>
+                <option value="ta" lang="ta">தமிழ்</option>
+            </select>
+        </div>
+
+        <a
+            href="/templates/report.html"
+            class="nav-button"
+            data-i18n="navigation.getStarted"
+        >
+            Get Started
+        </a>
+
+    </header>
+
+    <main class="container" style="margin-top: 38px;">
+
+        <section id="dashboard" class="section">
+
+            <div class="section-heading">
+
+                <div>
+                    <span class="eyebrow" data-i18n="dashboard.eyebrow">
+                        LIVE OVERVIEW
+                    </span>
+                    <h2 data-i18n="dashboard.title">
+                        Community Dashboard
+                    </h2>
+                </div>
+
+                <span class="demo-label" data-i18n="dashboard.database">
+                    SQLITE DATABASE
+                </span>
+
+            </div>
+
+            <div class="statistics">
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span data-i18n="dashboard.total">Total Complaints</span>
+                        <span class="stat-icon blue" aria-hidden="true">▤</span>
+                    </div>
+                    <strong id="total-count">0</strong>
+                    <small data-i18n="dashboard.totalDescription">All submitted reports</small>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span data-i18n="dashboard.pending">Pending</span>
+                        <span class="stat-icon orange" aria-hidden="true">◷</span>
+                    </div>
+                    <strong id="pending-count">0</strong>
+                    <small data-i18n="dashboard.pendingDescription">Awaiting action</small>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span data-i18n="dashboard.resolved">Resolved</span>
+                        <span class="stat-icon green" aria-hidden="true">✓</span>
+                    </div>
+                    <strong id="resolved-count">0</strong>
+                    <small data-i18n="dashboard.resolvedDescription">Issues addressed</small>
+                </article>
+
+            </div>
+
+        </section>
+
+        <section class="panel section" style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;">
+            <div>
+                <h2 style="margin-bottom: 6px;">Quick Actions</h2>
+                <p class="muted" style="margin: 0;">Submit a new civic issue or inspect existing complaint progress.</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                <a href="/templates/report.html" class="submit-button">Report an Issue →</a>
+                <a href="/templates/complaints.html" class="primary-button">View Complaints →</a>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="footer">
+        <div>
+            <strong>CivicTrack</strong>
+            <p data-i18n="footer.description">Building better communities together.</p>
+        </div>
+        <span>CivicTrack V4 · Visual Revolution</span>
+    </footer>
+
+</body>
+</html>

@@ -1,13 +1,23 @@
 
 """
-CivicTrack V1 - Main HTTP Server
+CivicTrack V4 - Main HTTP Server
 
 Citizen website:
     GET  /
 
+Health check:
+    GET  /health
+
+Citizen authentication:
+    POST /api/auth/register
+    POST /api/auth/login
+    GET  /api/auth/me
+    POST /api/auth/logout
+
 Citizen complaint APIs:
     GET  /api/complaints
     POST /api/complaints
+    GET  /api/my/complaints
     GET  /api/complaints/{reference}/tracking
 
 Employee dashboard:
@@ -21,16 +31,27 @@ Employee actions are intentionally accessible without login.
 """
 
 import json
+import os
 
+from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from core.database import DATABASE_PATH, initialize_database
 
+from services.auth_service import (
+    register_account,
+    authenticate_user,
+    create_session,
+    get_session_user,
+    revoke_session,
+)
+
 from services.complaint_service import (
     submit_complaint,
     list_complaints,
+    get_citizen_complaints,
     get_dashboard_statistics,
     get_employee_data,
     get_employee_history,
@@ -45,6 +66,9 @@ PORT = 8000
 APP_DIR = Path(__file__).resolve().parent
 
 MAX_REQUEST_SIZE = 32768
+
+SESSION_COOKIE_NAME = "civictrack_session"
+SESSION_MAX_AGE = 604800
 
 DEMO_EMPLOYEE = {
     "name": "CivicTrack Employee",
@@ -67,7 +91,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
     # JSON RESPONSE
     # ==========================================
 
-    def send_json(self, status, data):
+    def send_json(self, status, data, headers=None):
 
         body = json.dumps(data).encode("utf-8")
 
@@ -85,6 +109,10 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         self.send_header("Cache-Control", "no-store")
 
+        if headers:
+            for name, value in headers:
+                self.send_header(name, value)
+
         self.end_headers()
 
         self.wfile.write(body)
@@ -99,6 +127,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
             length = int(
                 self.headers.get("Content-Length", "0")
             )
+
         except ValueError:
             raise ValueError("Invalid request length.")
 
@@ -118,12 +147,73 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         return data
 
     # ==========================================
+    # SESSION MANAGEMENT
+    # ==========================================
+
+    def get_session_token(self):
+
+        cookie = SimpleCookie()
+
+        try:
+            cookie.load(
+                self.headers.get("Cookie", "")
+            )
+
+        except Exception:
+            return None
+
+        morsel = cookie.get(SESSION_COOKIE_NAME)
+
+        if morsel is None:
+            return None
+
+        return morsel.value
+
+    def get_authenticated_user(self):
+
+        token = self.get_session_token()
+
+        return get_session_user(token)
+
+    def build_session_cookie(self, token):
+
+        cookie = (
+            f"{SESSION_COOKIE_NAME}={token}; "
+            "HttpOnly; "
+            "SameSite=Lax; "
+            "Path=/; "
+            f"Max-Age={SESSION_MAX_AGE}"
+        )
+
+        if os.environ.get("CIVICTRACK_HTTPS") == "1":
+            cookie += "; Secure"
+
+        return cookie
+
+    def clear_session_cookie(self):
+
+        cookie = (
+            f"{SESSION_COOKIE_NAME}=; "
+            "HttpOnly; "
+            "SameSite=Lax; "
+            "Path=/; "
+            "Max-Age=0"
+        )
+
+        if os.environ.get("CIVICTRACK_HTTPS") == "1":
+            cookie += "; Secure"
+
+        return cookie
+
+    # ==========================================
     # STATIC FILE SECURITY
     # ==========================================
 
     def translate_path(self, path):
 
-        url_path = unquote(urlsplit(path).path)
+        url_path = unquote(
+            urlsplit(path).path
+        )
 
         if url_path == "/":
             url_path = "/templates/index.html"
@@ -165,26 +255,125 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         path = urlsplit(self.path).path
 
-        # Favicon
-        if path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
-            return
+        # ======================================
+        # APPLICATION HEALTH CHECK
+        # ======================================
 
-        # Citizen website
-        if path == "/":
-            self.path = "/templates/index.html"
-            super().do_GET()
-            return
+        if path == "/health":
 
-        # Employee dashboard, no login
-        if path == "/employee":
-            self.path = "/templates/employee_dashboard.html"
-            super().do_GET()
+            self.send_json(
+                200,
+                {
+                    "status": "healthy",
+                    "service": "CivicTrack",
+                    "version": "4.0",
+                },
+            )
+
             return
 
         # ======================================
-        # CITIZEN COMPLAINTS
+        # CURRENT CITIZEN SESSION
+        # ======================================
+
+        if path == "/api/auth/me":
+
+            user = self.get_authenticated_user()
+
+            if user is None:
+                self.send_json(
+                    401,
+                    {"error": "Authentication required."},
+                )
+
+            else:
+                self.send_json(
+                    200,
+                    {"user": user},
+                )
+
+            return
+
+        # ======================================
+        # FAVICON
+        # ======================================
+
+        if path == "/favicon.ico":
+
+            self.send_response(204)
+            self.end_headers()
+
+            return
+
+        # ======================================
+        # CITIZEN WEBSITE
+        # ======================================
+
+        if path == "/":
+
+            self.path = "/templates/index.html"
+
+            super().do_GET()
+
+            return
+
+        # ======================================
+        # EMPLOYEE DASHBOARD
+        # Existing prototype access preserved.
+        # ======================================
+
+        if path == "/employee":
+
+            self.path = "/templates/employee_dashboard.html"
+
+            super().do_GET()
+
+            return
+
+        # ======================================
+        # PRIVATE CITIZEN COMPLAINT HISTORY
+        # ======================================
+
+        if path == "/api/my/complaints":
+
+            user = self.get_authenticated_user()
+
+            if user is None:
+                self.send_json(
+                    401,
+                    {"error": "Authentication required."},
+                )
+
+                return
+
+            try:
+                complaints = get_citizen_complaints(
+                    user["id"]
+                )
+
+                self.send_json(
+                    200,
+                    {"complaints": complaints},
+                )
+
+            except Exception:
+                self.log_error(
+                    "Citizen complaint history error"
+                )
+
+                self.send_json(
+                    500,
+                    {
+                        "error": (
+                            "Could not retrieve your complaints."
+                        )
+                    },
+                )
+
+            return
+
+        # ======================================
+        # PUBLIC CITIZEN COMPLAINTS
         # ======================================
 
         if path == "/api/complaints":
@@ -199,7 +388,9 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except Exception:
-                self.log_error("Could not retrieve complaints")
+                self.log_error(
+                    "Could not retrieve complaints"
+                )
 
                 self.send_json(
                     500,
@@ -208,11 +399,11 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
+        parts = path.strip("/").split("/")
+
         # ======================================
         # PUBLIC COMPLAINT TRACKING
         # ======================================
-
-        parts = path.strip("/").split("/")
 
         if (
             len(parts) == 4
@@ -230,15 +421,25 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                         404,
                         {"error": "Complaint not found."},
                     )
+
                 else:
-                    self.send_json(200, tracking)
+                    self.send_json(
+                        200,
+                        tracking,
+                    )
 
             except Exception:
-                self.log_error("Public tracking error")
+                self.log_error(
+                    "Public tracking error"
+                )
 
                 self.send_json(
                     500,
-                    {"error": "Could not retrieve tracking history."},
+                    {
+                        "error": (
+                            "Could not retrieve tracking history."
+                        )
+                    },
                 )
 
             return
@@ -250,18 +451,29 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         if path == "/api/employee/complaints":
 
             try:
-                result = get_employee_data(EMPLOYEE_SCOPE)
+                result = get_employee_data(
+                    EMPLOYEE_SCOPE
+                )
 
                 result["employee"] = DEMO_EMPLOYEE
 
-                self.send_json(200, result)
+                self.send_json(
+                    200,
+                    result,
+                )
 
             except Exception:
-                self.log_error("Employee dashboard error")
+                self.log_error(
+                    "Employee dashboard error"
+                )
 
                 self.send_json(
                     500,
-                    {"error": "Could not load employee dashboard."},
+                    {
+                        "error": (
+                            "Could not load employee dashboard."
+                        )
+                    },
                 )
 
             return
@@ -272,7 +484,11 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         if (
             len(parts) == 5
-            and parts[:3] == ["api", "employee", "complaints"]
+            and parts[:3] == [
+                "api",
+                "employee",
+                "complaints",
+            ]
             and parts[4] == "updates"
         ):
 
@@ -302,11 +518,17 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except Exception:
-                self.log_error("Complaint history error")
+                self.log_error(
+                    "Complaint history error"
+                )
 
                 self.send_json(
                     500,
-                    {"error": "Could not load complaint history."},
+                    {
+                        "error": (
+                            "Could not load complaint history."
+                        )
+                    },
                 )
 
             return
@@ -316,14 +538,20 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         # ======================================
 
         if path.startswith("/api/"):
+
             self.send_json(
                 404,
                 {"error": "API endpoint not found."},
             )
+
             return
 
-        # Other static website resources
+        # ======================================
+        # STATIC WEBSITE RESOURCES
+        # ======================================
+
         self.path = path
+
         super().do_GET()
 
     # ==========================================
@@ -334,36 +562,198 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         path = urlsplit(self.path).path
 
-        # Only these endpoints accept POST requests.
-        if path != "/api/complaints" and not (
+        allowed_paths = {
+            "/api/auth/register",
+            "/api/auth/login",
+            "/api/auth/logout",
+            "/api/complaints",
+        }
+
+        is_employee_action = (
             path.startswith("/api/employee/complaints/")
             and path.endswith("/action")
+        )
+
+        if (
+            path not in allowed_paths
+            and not is_employee_action
         ):
+
             self.send_json(
                 404,
                 {"error": "Endpoint not found."},
             )
+
             return
 
-        # Read JSON body
+        # ======================================
+        # CITIZEN LOGOUT
+        # Does not require a JSON request body.
+        # ======================================
+
+        if path == "/api/auth/logout":
+
+            token = self.get_session_token()
+
+            if token:
+                revoke_session(token)
+
+            self.send_json(
+                200,
+                {
+                    "message": "Logged out successfully."
+                },
+                headers=[
+                    (
+                        "Set-Cookie",
+                        self.clear_session_cookie(),
+                    ),
+                ],
+            )
+
+            return
+
+        # ======================================
+        # READ JSON REQUEST
+        # ======================================
+
         try:
             data = self.read_json()
 
         except ValueError as error:
+
             self.send_json(
                 400,
                 {"error": str(error)},
             )
+
+            return
+
+        # ======================================
+        # CITIZEN REGISTRATION
+        # Automatically creates a session.
+        # ======================================
+
+        if path == "/api/auth/register":
+
+            try:
+                user = register_account(data)
+
+                token = create_session(
+                    user["id"]
+                )
+
+                self.send_json(
+                    201,
+                    {
+                        "message": (
+                            "Account created successfully."
+                        ),
+                        "user": user,
+                    },
+                    headers=[
+                        (
+                            "Set-Cookie",
+                            self.build_session_cookie(token),
+                        ),
+                    ],
+                )
+
+            except ValueError as error:
+
+                self.send_json(
+                    400,
+                    {"error": str(error)},
+                )
+
+            except Exception:
+                self.log_error(
+                    "Citizen registration error"
+                )
+
+                self.send_json(
+                    500,
+                    {
+                        "error": (
+                            "Could not create your account."
+                        )
+                    },
+                )
+
+            return
+
+        # ======================================
+        # CITIZEN LOGIN
+        # Username and password only.
+        # ======================================
+
+        if path == "/api/auth/login":
+
+            try:
+                user = authenticate_user(
+                    data.get("username"),
+                    data.get("password"),
+                )
+
+                token = create_session(
+                    user["id"]
+                )
+
+                self.send_json(
+                    200,
+                    {
+                        "message": "Login successful.",
+                        "user": user,
+                    },
+                    headers=[
+                        (
+                            "Set-Cookie",
+                            self.build_session_cookie(token),
+                        ),
+                    ],
+                )
+
+            except ValueError as error:
+
+                self.send_json(
+                    401,
+                    {"error": str(error)},
+                )
+
+            except PermissionError as error:
+
+                self.send_json(
+                    403,
+                    {"error": str(error)},
+                )
+
+            except Exception:
+                self.log_error(
+                    "Citizen login error"
+                )
+
+                self.send_json(
+                    500,
+                    {"error": "Could not log in."},
+                )
+
             return
 
         # ======================================
         # CITIZEN COMPLAINT SUBMISSION
+        # Guest submissions remain supported.
+        # Ownership comes from the session only.
         # ======================================
 
         if path == "/api/complaints":
 
             try:
-                complaint = submit_complaint(data)
+                user = self.get_authenticated_user()
+
+                complaint = submit_complaint(
+                    data,
+                    user_id=user["id"] if user else None,
+                )
 
                 self.send_json(
                     201,
@@ -371,13 +761,16 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
+
                 self.send_json(
                     400,
                     {"error": str(error)},
                 )
 
             except Exception:
-                self.log_error("Complaint creation error")
+                self.log_error(
+                    "Complaint creation error"
+                )
 
                 self.send_json(
                     500,
@@ -388,13 +781,18 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         # ======================================
         # EMPLOYEE ACTIONS
+        # Existing prototype behavior preserved.
         # ======================================
 
         parts = path.strip("/").split("/")
 
         if (
             len(parts) == 5
-            and parts[:3] == ["api", "employee", "complaints"]
+            and parts[:3] == [
+                "api",
+                "employee",
+                "complaints",
+            ]
             and parts[4] == "action"
         ):
 
@@ -418,29 +816,38 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
+
                 self.send_json(
                     400,
                     {"error": str(error)},
                 )
 
             except LookupError as error:
+
                 self.send_json(
                     404,
                     {"error": str(error)},
                 )
 
             except PermissionError as error:
+
                 self.send_json(
                     403,
                     {"error": str(error)},
                 )
 
             except Exception:
-                self.log_error("Employee action error")
+                self.log_error(
+                    "Employee action error"
+                )
 
                 self.send_json(
                     500,
-                    {"error": "Could not process employee action."},
+                    {
+                        "error": (
+                            "Could not process employee action."
+                        )
+                    },
                 )
 
             return
@@ -466,16 +873,31 @@ def main():
 
     print()
     print("==========================================")
-    print("             CIVICTRACK V1")
+    print("             CIVICTRACK V4")
     print("          CIVIC MANAGEMENT SYSTEM")
     print("==========================================")
     print()
 
     print(f"Citizen website:    http://{HOST}:{PORT}/")
     print(f"Employee dashboard: http://{HOST}:{PORT}/employee")
+    print(f"Health check:       http://{HOST}:{PORT}/health")
 
     print()
     print(f"Database: {DATABASE_PATH}")
+
+    print()
+    print("Citizen authentication:")
+    print("  1. Register with username and password")
+    print("  2. Automatic login after registration")
+    print("  3. Login with username and password")
+    print("  4. Session-based authentication")
+    print("  5. Logout and session revocation")
+
+    print()
+    print("Citizen complaint ownership:")
+    print("  1. Guest complaint submission")
+    print("  2. Authenticated complaint ownership")
+    print("  3. Private citizen complaint history")
 
     print()
     print("Employee workflow:")

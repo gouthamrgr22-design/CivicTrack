@@ -1,4 +1,5 @@
 
+
 """
 CivicTrack complaint service.
 Validation and employee workflow rules.
@@ -7,15 +8,7 @@ Validation and employee workflow rules.
 from models.complaint import (
     create_complaint,
     get_all_complaints,
-    get_complaint_statistics,
-    get_employee_dashboard,
-    get_complaint_updates,
-    perform_employee_action,
-)
-
-from models.complaint import (
-    create_complaint,
-    get_all_complaints,
+    get_user_complaints,
     get_complaint_statistics,
     get_employee_dashboard,
     get_complaint_updates,
@@ -54,7 +47,7 @@ def validate_text(data, field, max_length):
     return value
 
 
-def submit_complaint(data):
+def submit_complaint(data, user_id=None):
 
     if not isinstance(data, dict):
         raise ValueError("Invalid complaint data.")
@@ -72,11 +65,15 @@ def submit_complaint(data):
         "category": category,
         "location": location,
         "description": description,
-    })
+    }, user_id=user_id)
 
 
 def list_complaints():
     return get_all_complaints()
+
+
+def get_citizen_complaints(user_id):
+    return get_user_complaints(user_id)
 
 
 def get_dashboard_statistics():
@@ -117,4 +114,3 @@ def employee_action(
 def get_public_tracking(reference):
 
     return get_public_complaint_tracking(reference)
-

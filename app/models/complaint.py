@@ -37,7 +37,12 @@ def get_public_status(complaint):
     return "Pending Review"
 
 
-def create_complaint(data):
+
+def create_complaint(data, user_id=None):
+
+    if user_id is not None:
+        if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+            raise ValueError("Invalid citizen account.")
 
     reference = f"CT-{uuid4().hex[:12].upper()}"
 
@@ -55,9 +60,10 @@ def create_complaint(data):
                 category,
                 location,
                 description,
-                department
+                department,
+                user_id
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (
             reference,
             data["title"],
@@ -65,6 +71,7 @@ def create_complaint(data):
             data["location"],
             data["description"],
             department,
+            user_id,
         ))
 
         row = connection.execute(
@@ -72,9 +79,10 @@ def create_complaint(data):
             (cursor.lastrowid,),
         ).fetchone()
 
-        return dict(row)
+        complaint = dict(row)
+        complaint.pop("user_id", None)
 
-
+        return complaint
 
 
 def get_all_complaints():
@@ -92,6 +100,7 @@ def get_all_complaints():
         for row in rows:
 
             complaint = dict(row)
+            complaint.pop("user_id", None)
 
             complaint["status"] = get_public_status(
                 complaint
@@ -100,6 +109,40 @@ def get_all_complaints():
             results.append(complaint)
 
         return results
+
+
+def get_user_complaints(user_id):
+
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError("Invalid citizen account.")
+
+    with get_connection() as connection:
+
+        rows = connection.execute("""
+            SELECT *
+            FROM complaints
+            WHERE user_id = ?
+            ORDER BY id DESC
+        """, (user_id,)).fetchall()
+
+        results = []
+
+        for row in rows:
+
+            complaint = dict(row)
+            complaint.pop("user_id", None)
+
+            complaint["status"] = get_public_status(
+                complaint
+            )
+
+            results.append(complaint)
+
+        return results
+
+
+
+
 
 
 

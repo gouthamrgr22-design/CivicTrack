@@ -32,3 +32,8 @@ uploads/
 # Local backups
 backups/
 *.v3-backup
+
+# Local database directory and manual backups
+data/
+*.before-*
+hacks.txt

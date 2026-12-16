@@ -167,14 +167,10 @@ def public_user(user):
         "id": user["id"],
         "full_name": user["full_name"],
         "username": user["username"],
-        "email": user["email"],
         "role": user["role"],
         "account_status": user["account_status"],
-        "email_verified": bool(user["email_verified"]),
-        "department": user["department"],
         "created_at": user["created_at"],
     }
-
 
 # =====================================================
 # ACCOUNT REGISTRATION
@@ -187,9 +183,13 @@ def register_account(data):
 
     full_name = data.get("full_name")
     username = data.get("username")
-    email = data.get("email")
     password = data.get("password")
-    role = data.get("role")
+
+    # Public registration only supports citizen accounts.
+    requested_role = data.get("role")
+
+    if requested_role not in (None, "citizen"):
+        raise ValueError("Public registration is for citizens only.")
 
     if not isinstance(full_name, str):
         raise ValueError("Full name is required.")
@@ -210,33 +210,6 @@ def register_account(data):
             "letters, numbers, dots, underscores or hyphens."
         )
 
-    if not isinstance(email, str):
-        raise ValueError("Email address is required.")
-
-    email = email.strip().lower()
-
-    if len(email) > 254 or not EMAIL_PATTERN.fullmatch(email):
-        raise ValueError("Enter a valid email address.")
-
-    if role not in ("citizen", "employee"):
-        raise ValueError("Invalid account type.")
-
-    department = None
-
-    if role == "employee":
-
-        department = data.get("department")
-
-        if department not in ALLOWED_DEPARTMENTS:
-            raise ValueError("Select a valid department.")
-
-    # Never accept an account status from the browser.
-    account_status = (
-        "pending_approval"
-        if role == "employee"
-        else "active"
-    )
-
     password_hash = hash_password(password)
 
     try:
@@ -247,16 +220,13 @@ def register_account(data):
                 """
                 SELECT id
                 FROM users
-                WHERE email = ?
-                   OR username = ? COLLATE NOCASE
+                WHERE username = ? COLLATE NOCASE
                 """,
-                (email, username),
+                (username,),
             ).fetchone()
 
             if existing:
-                raise ValueError(
-                    "That email address or username is already registered."
-                )
+                raise ValueError("That username is already registered.")
 
             cursor = connection.execute(
                 """
@@ -270,20 +240,14 @@ def register_account(data):
                     email_verified,
                     department
                 )
-                VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                VALUES (?, NULL, ?, ?, 'citizen', 'active', 0, NULL)
                 """,
                 (
                     full_name,
-                    email,
                     password_hash,
                     username,
-                    role,
-                    account_status,
-                    department,
                 ),
             )
-
-            user_id = cursor.lastrowid
 
             user = connection.execute(
                 """
@@ -291,7 +255,7 @@ def register_account(data):
                 FROM users
                 WHERE id = ?
                 """,
-                (user_id,),
+                (cursor.lastrowid,),
             ).fetchone()
 
             return public_user(user)
@@ -305,11 +269,10 @@ def register_account(data):
 
         if isinstance(error, sqlite3.IntegrityError):
             raise ValueError(
-                "That email address or username is already registered."
+                "That username is already registered."
             ) from error
 
         raise
-
 
 # =====================================================
 # ACCOUNT LOGIN
@@ -318,12 +281,12 @@ def register_account(data):
 def authenticate_user(identifier, password):
 
     if not isinstance(identifier, str) or not identifier.strip():
-        raise ValueError("Email or username is required.")
+        raise ValueError("Username is required.")
 
     if not isinstance(password, str) or not password:
         raise ValueError("Password is required.")
 
-    identifier = identifier.strip()
+    username = identifier.strip()
 
     with get_connection() as connection:
 
@@ -331,22 +294,17 @@ def authenticate_user(identifier, password):
             """
             SELECT *
             FROM users
-            WHERE email = ? COLLATE NOCASE
-               OR username = ? COLLATE NOCASE
+            WHERE username = ? COLLATE NOCASE
+              AND role = 'citizen'
             """,
-            (identifier, identifier),
+            (username,),
         ).fetchone()
 
     if user is None or not verify_password(
         password,
         user["password_hash"],
     ):
-        raise ValueError("Invalid email, username or password.")
-
-    if user["account_status"] == "pending_approval":
-        raise PermissionError(
-            "Your employee account is awaiting administrator approval."
-        )
+        raise ValueError("Invalid username or password.")
 
     if user["account_status"] != "active":
         raise PermissionError(
@@ -354,7 +312,6 @@ def authenticate_user(identifier, password):
         )
 
     return public_user(user)
-
 
 # =====================================================
 # SESSION CREATION

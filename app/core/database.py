@@ -73,7 +73,7 @@ def initialize_database():
 
                 full_name TEXT NOT NULL,
 
-                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                email TEXT UNIQUE COLLATE NOCASE,
 
                 password_hash TEXT NOT NULL,
 

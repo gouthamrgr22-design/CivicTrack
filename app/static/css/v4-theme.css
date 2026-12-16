@@ -2065,3 +2065,286 @@ tbody tr:hover {
     }
 }
 
+
+/* ==========================================
+   CIVICTRACK HOLOGRAPHIC CITY
+   Animated smart-city background
+   ========================================== */
+
+.ct-city {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0.68;
+
+    -webkit-mask-image: linear-gradient(
+        to top,
+        black 0%,
+        black 52%,
+        transparent 100%
+    );
+
+    mask-image: linear-gradient(
+        to top,
+        black 0%,
+        black 52%,
+        transparent 100%
+    );
+}
+
+/* Perspective grid */
+
+.ct-city-grid {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    bottom: -38%;
+    height: 75%;
+
+    background-image:
+        linear-gradient(
+            rgba(88, 227, 232, 0.12) 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            rgba(88, 227, 232, 0.12) 1px,
+            transparent 1px
+        );
+
+    background-size: 48px 48px;
+
+    transform: perspective(260px) rotateX(58deg);
+    transform-origin: center top;
+
+    animation: ct-city-grid-flow 12s linear infinite;
+}
+
+/* City skyline */
+
+.ct-city-skyline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    height: 48%;
+
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    gap: 9px;
+
+    padding: 0 3%;
+}
+
+.ct-building {
+    position: relative;
+    display: block;
+    flex: 1;
+
+    min-width: 15px;
+    max-width: 95px;
+
+    border: 1px solid rgba(88, 227, 232, 0.25);
+    border-bottom: 0;
+
+    background:
+        repeating-linear-gradient(
+            0deg,
+            transparent 0 13px,
+            rgba(88, 227, 232, 0.30) 14px,
+            transparent 15px 22px
+        ),
+        repeating-linear-gradient(
+            90deg,
+            transparent 0 11px,
+            rgba(100, 139, 255, 0.25) 12px,
+            transparent 13px 20px
+        ),
+        linear-gradient(
+            180deg,
+            rgba(50, 91, 160, 0.28),
+            rgba(8, 19, 45, 0.78)
+        );
+
+    box-shadow:
+        0 0 18px rgba(88, 227, 232, 0.07),
+        inset 0 0 16px rgba(88, 227, 232, 0.06);
+}
+
+.ct-building::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+
+    width: 3px;
+    height: 3px;
+
+    border-radius: 50%;
+    background: #58E3E8;
+
+    box-shadow:
+        0 15px #648BFF,
+        0 30px #A78BFA,
+        0 45px #58E3E8,
+        0 60px #648BFF;
+
+    animation: ct-building-lights 3s ease-in-out infinite alternate;
+}
+
+.ct-building.b1 { height: 43%; }
+.ct-building.b2 { height: 67%; animation: ct-building-float 7s ease-in-out infinite; }
+.ct-building.b3 { height: 52%; }
+.ct-building.b4 { height: 86%; animation: ct-building-float 9s ease-in-out infinite reverse; }
+.ct-building.b5 { height: 62%; }
+.ct-building.b6 { height: 76%; animation: ct-building-float 8s ease-in-out infinite; }
+.ct-building.b7 { height: 48%; }
+.ct-building.b8 { height: 59%; }
+
+/* Glowing road */
+
+.ct-city-road {
+    position: absolute;
+    left: -10%;
+    bottom: 7%;
+
+    width: 120%;
+    height: 2px;
+
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(88, 227, 232, 0.75),
+        rgba(100, 139, 255, 0.8),
+        rgba(167, 139, 250, 0.65),
+        transparent
+    );
+
+    box-shadow: 0 0 15px rgba(88, 227, 232, 0.55);
+    transform: rotate(-5deg);
+}
+
+.ct-road-light {
+    position: absolute;
+    top: -2px;
+    left: -15%;
+
+    width: 65px;
+    height: 5px;
+
+    border-radius: 50%;
+    background: #D9FFFF;
+
+    box-shadow:
+        0 0 8px #58E3E8,
+        0 0 18px #58E3E8;
+
+    animation: ct-road-travel 7s linear infinite;
+}
+
+.light-two {
+    animation-delay: -2.5s;
+    animation-duration: 9s;
+}
+
+.light-three {
+    animation-delay: -5s;
+    animation-duration: 8s;
+}
+
+/* Location markers */
+
+.ct-city-marker {
+    position: absolute;
+
+    color: #58E3E8;
+    font-size: 23px;
+
+    text-shadow:
+        0 0 8px #58E3E8,
+        0 0 20px rgba(88, 227, 232, 0.8);
+
+    animation: ct-marker-pulse 3s ease-in-out infinite;
+}
+
+.marker-one {
+    left: 19%;
+    top: 34%;
+}
+
+.marker-two {
+    left: 48%;
+    top: 17%;
+    animation-delay: -1s;
+}
+
+.marker-three {
+    right: 15%;
+    top: 39%;
+    animation-delay: -2s;
+}
+
+/* Animation keyframes */
+
+@keyframes ct-city-grid-flow {
+    from { background-position: 0 0; }
+    to { background-position: 0 48px; }
+}
+
+@keyframes ct-building-lights {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+}
+
+@keyframes ct-building-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+}
+
+@keyframes ct-road-travel {
+    from { left: -15%; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    to { left: 110%; opacity: 0; }
+}
+
+@keyframes ct-marker-pulse {
+    0%, 100% {
+        opacity: 0.45;
+        transform: scale(0.85);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.15);
+    }
+}
+
+/* Smaller screens */
+
+@media (max-width: 700px) {
+    .ct-city {
+        opacity: 0.35;
+    }
+
+    .ct-city-grid {
+        background-size: 32px 32px;
+    }
+
+    .ct-city-marker {
+        font-size: 17px;
+    }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+    .ct-city *,
+    .ct-city {
+        animation: none !important;
+    }
+}
+
