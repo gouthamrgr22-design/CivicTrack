@@ -226,3 +226,354 @@
 
 }
 
+
+/* =========================================================
+   LEAFLET REPLACEMENT — DISPLAY MAP, PINS & FALLBACKS
+   ========================================================= */
+
+/* DISPLAY MAP (complaints.html) */
+
+#complaints-map {
+    position: relative;
+
+    width: 100%;
+    height: 380px;
+    min-height: 300px;
+
+    overflow: hidden;
+
+    border: 1px solid rgba(88, 227, 232, 0.28);
+    border-radius: 19px;
+
+    background: #10182B;
+
+    box-shadow:
+        0 0 22px rgba(41, 121, 255, 0.09),
+        inset 0 0 20px rgba(0, 245, 255, 0.035);
+
+    isolation: isolate;
+    z-index: 0;
+}
+
+#complaints-map .leaflet-container {
+    width: 100%;
+    height: 100%;
+
+    background: #10182B;
+
+    font-family: inherit;
+}
+
+#complaints-map .leaflet-bar {
+    border: 1px solid rgba(88, 227, 232, 0.25);
+    border-radius: 11px;
+    overflow: hidden;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.25);
+}
+
+#complaints-map .leaflet-bar a {
+    width: 34px;
+    height: 34px;
+    line-height: 34px;
+
+    background: #111D30;
+    color: #58E3E8;
+
+    border-bottom-color: rgba(88, 227, 232, 0.16);
+}
+
+#complaints-map .leaflet-bar a:hover {
+    background: #1C2A46;
+    color: #FFFFFF;
+}
+
+#complaints-map .leaflet-control-attribution,
+#complaint-location-map .leaflet-control-attribution {
+    padding: 4px 7px;
+
+    background: rgba(7, 11, 24, 0.88);
+
+    color: #B7C9E8;
+
+    font-size: 10px;
+}
+
+#complaints-map .leaflet-control-attribution a {
+    color: #58E3E8;
+}
+
+#complaints-map .leaflet-popup-content-wrapper,
+#complaints-map .leaflet-popup-tip {
+    background: #111D30;
+    color: #EAF2FF;
+}
+
+#complaints-map .leaflet-popup-content-wrapper {
+    border: 1px solid rgba(88, 227, 232, 0.22);
+    border-radius: 12px;
+}
+
+.complaints-map-status {
+    min-height: 20px;
+
+    margin: 12px 0 0;
+
+    color: #58E3E8;
+
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.ct-popup-reference {
+    color: #8FA6D1;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.ct-popup-title {
+    display: inline-block;
+    margin: 2px 0 4px;
+    color: #FFFFFF;
+}
+
+.ct-popup-date {
+    color: #9AA9C5;
+    font-size: 11px;
+}
+
+.ct-popup {
+    max-width: 280px;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.ct-popup-entry {
+    overflow-wrap: anywhere;
+}
+
+.ct-popup-meta,
+.ct-popup-location {
+    color: #C4D0E8;
+}
+
+.ct-popup-accuracy {
+    color: #F7D58C;
+    font-size: 11px;
+}
+
+.ct-popup-divider {
+    margin: 10px 0;
+    border: 0;
+    border-top: 1px solid rgba(88, 227, 232, 0.22);
+}
+
+.ct-popup-link {
+    display: inline-block;
+    margin-top: 6px;
+    color: #58E3E8;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ct-popup-link:hover,
+.ct-popup-link:focus-visible {
+    color: #FFFFFF;
+    text-decoration: underline;
+}
+
+/* Approximate locations get a dashed amber pin instead of the
+   precise cyan one, so a village/district match is never mistaken
+   for an exact address. */
+
+.ct-pin-icon-approximate .ct-pin {
+    border-style: dashed;
+    border-color: rgba(247, 213, 140, 0.85);
+
+    background: linear-gradient(145deg, #4A3A1C, #241C0E);
+
+    box-shadow:
+        0 0 10px rgba(247, 213, 140, 0.35),
+        0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.ct-pin-icon-approximate .ct-pin-dot {
+    background: #F7D58C;
+    box-shadow: 0 0 8px rgba(247, 213, 140, 0.8);
+}
+
+/* Count badge for several complaints sharing one marker. */
+
+.ct-pin-count {
+    position: absolute;
+    top: -7px;
+    left: 14px;
+
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+
+    border-radius: 999px;
+
+    background: #00F5FF;
+    color: #04121D;
+
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+
+    box-shadow: 0 0 8px rgba(0, 245, 255, 0.7);
+}
+
+
+/* NEON PINS (divIcon — no marker image files required) */
+
+.ct-pin-icon {
+    background: transparent;
+    border: none;
+}
+
+.ct-pin {
+    position: relative;
+
+    display: block;
+
+    width: 22px;
+    height: 22px;
+
+    border: 1px solid rgba(0, 245, 255, 0.75);
+    border-radius: 50% 50% 50% 0;
+
+    background: linear-gradient(145deg, #17406B, #0D1B33);
+
+    box-shadow:
+        0 0 10px rgba(0, 245, 255, 0.45),
+        0 4px 10px rgba(0, 0, 0, 0.45);
+
+    transform: rotate(-45deg);
+}
+
+.ct-pin-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+
+    width: 8px;
+    height: 8px;
+
+    border-radius: 50%;
+
+    background: #58E3E8;
+
+    box-shadow: 0 0 8px rgba(0, 245, 255, 0.85);
+
+    transform: translate(-50%, -50%);
+}
+
+.ct-pin-icon-selected .ct-pin {
+    border-color: #E879F9;
+
+    background: linear-gradient(145deg, #3A1650, #1B0F33);
+
+    box-shadow:
+        0 0 12px rgba(232, 121, 249, 0.55),
+        0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.ct-pin-icon-selected .ct-pin-dot {
+    background: #E879F9;
+
+    box-shadow: 0 0 8px rgba(232, 121, 249, 0.9);
+}
+
+
+/* FALLBACKS — never a blank map box */
+
+.map-container-unavailable {
+    display: grid;
+    place-items: center;
+}
+
+.map-fallback {
+    max-width: 420px;
+    padding: 22px;
+
+    text-align: center;
+
+    border: 1px dashed rgba(88, 227, 232, 0.35);
+    border-radius: 14px;
+
+    background: rgba(7, 13, 27, 0.85);
+    color: #C4D0E8;
+}
+
+.map-fallback strong {
+    display: block;
+
+    margin-bottom: 8px;
+
+    color: #F7D58C;
+
+    font-size: 14px;
+    letter-spacing: 0.4px;
+}
+
+.map-fallback p {
+    margin: 0;
+
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.map-tiles-fallback {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    z-index: 1000;
+
+    max-width: calc(100% - 32px);
+    padding: 9px 15px;
+
+    transform: translateX(-50%);
+
+    border: 1px solid rgba(245, 198, 109, 0.45);
+    border-radius: 999px;
+
+    background: rgba(7, 11, 24, 0.92);
+    color: #F7D58C;
+
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+
+    pointer-events: none;
+}
+
+.map-loading-note {
+    display: grid;
+    place-items: center;
+
+    height: 100%;
+
+    color: #9AA9C5;
+
+    font-size: 13px;
+}
+
+
+/* RESPONSIVE DISPLAY MAP */
+
+@media (max-width: 600px) {
+
+    #complaints-map {
+        height: 320px;
+        min-height: 270px;
+
+        border-radius: 14px;
+    }
+
+}
+

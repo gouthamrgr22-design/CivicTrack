@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Your private CivicTrack citizen dashboard and complaint history.">
+    <meta name="theme-color" content="#070B18">
+    <meta name="color-scheme" content="dark">
+    <title>Citizen Dashboard | CivicTrack</title>
+
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/language.css">
+    <link rel="stylesheet" href="/static/css/motion.css">
+    <link rel="stylesheet" href="/static/css/v4-theme.css">
+    <link rel="stylesheet" href="/static/css/evidence.css">
+    <script src="/static/js/csrf.js" defer></script>
+    <script src="/static/js/evidence.js" defer></script>
+    <script src="/static/js/my_complaints.js" defer></script>
+
+    <style>
+        .my-account-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 18px 22px;
+            margin: 26px 0;
+            border: 1px solid #263750;
+            border-radius: 14px;
+            background: #0c1426;
+        }
+        .my-account-bar h1 {
+            margin: 4px 0 0;
+            font-size: 1.35rem;
+        }
+        .my-account-meta {
+            color: #9aacbf;
+            font-size: 0.88rem;
+        }
+        .my-history-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .my-history-actions button,
+        .my-history-actions a {
+            padding: 10px 14px;
+            border-radius: 9px;
+            border: 1px solid #30435d;
+            background: #111d30;
+            color: #eaf2ff;
+            font: inherit;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .my-history-message {
+            min-height: 22px;
+            margin: 12px 0;
+            color: #9aacbf;
+        }
+        .my-history-message[data-type="error"] {
+            color: #ff9aa6;
+        }
+        .my-dashboard-heading {
+            margin: 8px 0 16px;
+        }
+        .my-dashboard-heading h2 {
+            margin: 0 0 6px;
+            color: #edf3ff;
+            font-size: 1.2rem;
+        }
+        .my-dashboard-heading p {
+            margin: 0;
+            color: #9aabc8;
+            font-size: 0.88rem;
+        }
+        .my-complaint-list {
+            display: grid;
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+        .my-complaint-card {
+            padding: 22px;
+            border: 1px solid #24334e;
+            border-radius: 14px;
+            background: #0c1426;
+        }
+        .my-complaint-card h2 {
+            margin: 8px 0;
+            font-size: 1.05rem;
+            color: #edf3ff;
+        }
+        .my-complaint-ref {
+            color: #8fa6d1;
+            font-size: 0.78rem;
+            letter-spacing: 1px;
+        }
+        .my-complaint-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 18px;
+            margin: 12px 0;
+            color: #9aabc8;
+            font-size: 0.85rem;
+        }
+        .my-complaint-description {
+            color: #b8c5dc;
+            line-height: 1.65;
+            margin: 8px 0 0;
+        }
+        .my-status-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            background: #1d2b43;
+            color: #d8e5ff;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+        .my-details-button {
+            margin-top: 14px;
+            padding: 9px 14px;
+            border: 1px solid #344969;
+            border-radius: 8px;
+            background: #172641;
+            color: #dce8ff;
+            font: inherit;
+            cursor: pointer;
+        }
+        .my-complaint-details {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid #26334d;
+            color: #aebed8;
+            line-height: 1.8;
+        }
+        .my-complaint-details p {
+            margin: 6px 0;
+        }
+        .complaint-activity {
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px dashed #2b3d5c;
+        }
+        .activity-title {
+            margin: 0 0 12px;
+            color: #9fb6e0;
+            font-size: 0.92rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .activity-list {
+            display: grid;
+            gap: 10px;
+        }
+        .activity-event {
+            padding: 12px 14px 12px 18px;
+            border-left: 2px solid #3d5f8f;
+            border-radius: 0 10px 10px 0;
+            background: #0a1120;
+        }
+        .activity-event-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px 14px;
+        }
+        .activity-action {
+            color: #8edbff;
+            font-size: 0.78rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+        .activity-time {
+            color: #7f93b3;
+            font-size: 0.75rem;
+        }
+        .activity-message {
+            margin: 8px 0 6px;
+            color: #c4d2e8;
+            line-height: 1.6;
+        }
+        .activity-actor {
+            color: #8fa6d1;
+            font-size: 0.78rem;
+        }
+        .activity-state {
+            margin: 0;
+            color: #9aabc8;
+        }
+        .activity-state.error {
+            color: #ff9aa6;
+        }
+        .my-empty-state {
+            padding: 28px;
+            border: 1px dashed #30435d;
+            border-radius: 14px;
+            color: #9aacbf;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <header class="navbar" id="site-header">
+        <a href="/" class="brand" aria-label="CivicTrack home">
+            <span class="brand-icon" aria-hidden="true">C</span>
+            <span class="brand-text">
+                CivicTrack
+                <small>PUBLIC SERVICE PORTAL</small>
+            </span>
+        </a>
+
+        <nav class="navigation" aria-label="Main navigation">
+            <a href="/">Home</a>
+            <a href="/templates/dashboard.html">Dashboard</a>
+            <a href="/templates/report.html">Report Issue</a>
+            <a href="/templates/complaints.html">Complaints</a>
+            <a href="/my-complaints" aria-current="page">My Complaints</a>
+        </nav>
+
+        <a href="/templates/report.html" class="nav-button">Report Issue</a>
+    </header>
+
+    <main class="container">
+        <section class="my-account-bar" aria-live="polite">
+            <div>
+                <span class="my-complaint-ref">PRIVATE CITIZEN DASHBOARD</span>
+                <h1 id="my-account-name">Loading account...</h1>
+                <div class="my-account-meta" id="my-account-meta"></div>
+            </div>
+            <div class="my-history-actions">
+                <a href="/templates/report.html">Submit a new complaint</a>
+                <button type="button" id="my-history-logout">Sign out</button>
+            </div>
+        </section>
+
+        <p id="my-history-message" class="my-history-message" role="status" aria-live="polite"></p>
+
+        <div class="my-dashboard-heading">
+            <h2>Your complaints</h2>
+            <p>Status, location, evidence photos and activity history for your own reports.</p>
+        </div>
+
+        <section id="my-complaint-list" class="my-complaint-list" aria-label="My complaints">
+            <div class="my-empty-state">Loading your complaints...</div>
+        </section>
+    </main>
+</body>
+</html>

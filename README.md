@@ -15,12 +15,11 @@ The project provides a citizen-facing reporting experience alongside authenticat
 ## Features
 
 ### Citizen
-- Citizen registration and login
-- Google Sign-In integration
-- Email verification
+- Citizen registration and login (username + password, Argon2id)
 - Submit civic complaints
 - Track complaint status
 - View complaint information
+- Private per-user complaint history (/my-complaints)
 - Responsive user interface
 
 ### Employee
@@ -41,9 +40,7 @@ The project provides a citizen-facing reporting experience alongside authenticat
 - Python HTTP server
 - REST-style API endpoints
 - SQLite database
-- Session-based authentication
-- Email verification through Resend
-- Google identity token verification
+- Server-side session authentication with CSRF protection and login rate limiting
 - Leaflet-based map interface with OpenStreetMap
 
 ---
@@ -56,9 +53,7 @@ The project provides a citizen-facing reporting experience alongside authenticat
 | Backend | Python |
 | HTTP server | Python standard library |
 | Database | SQLite |
-| Authentication | Python authentication services |
-| Google authentication | Google Identity Services |
-| Email delivery | Resend |
+| Authentication | Username/password, Argon2id hashing, server-side sessions |
 | Maps | Leaflet and OpenStreetMap |
 | Version control | Git |
 
@@ -161,42 +156,12 @@ Copy-Item .env.example .env
 
 Open `.env` in your preferred editor and configure the required values.
 
-```env
-GOOGLE_CLIENT_ID=your-google-web-client-id.apps.googleusercontent.com
+Citizen authentication is username + password only — no Google
+sign-in, email verification, or external identity provider is
+required, so no environment variables are needed for local use.
+Behind HTTPS, also set `CIVICTRACK_HTTPS=1` so session cookies get
+the `Secure` flag.
 
-RESEND_API_KEY=re_your_resend_api_key
-
-RESEND_FROM=CivicTrack <onboarding@resend.dev>
-
-CIVICTRACK_BASE_URL=http://127.0.0.1:8000
-```
-
-### Google Sign-In
-
-To enable Google Sign-In:
-
-1. Create a Google OAuth client in Google Cloud Console.
-2. Configure it as a Web application.
-3. Add the following authorized JavaScript origin:
-
-   `http://127.0.0.1:8000`
-
-4. Copy the Web client ID into `GOOGLE_CLIENT_ID`.
-
-Google Sign-In will not work until it is configured.
-
-### Email verification
-
-CivicTrack uses Resend for email delivery.
-
-To enable verification emails:
-
-1. Create a Resend account.
-2. Generate an API key.
-3. Configure an authorized sender address.
-4. Add the API key and sender address to `.env`.
-
-Email verification and the initial administrator setup require working email delivery.
 
 **Important:** External service credentials are not included with the downloaded project. Each installation must use its own credentials.
 
@@ -224,9 +189,9 @@ Open your browser and visit:
 
 http://127.0.0.1:8000/
 
-**Login page**
+**Login / registration page**
 
-http://127.0.0.1:8000/templates/login.html
+http://127.0.0.1:8000/login
 
 **Employee dashboard**
 
@@ -246,23 +211,15 @@ To stop the server, press:
 
 A fresh installation does not automatically contain an administrator account.
 
-Configure Resend first, then run the administrator setup script from the project root:
+Run the administrator setup script from the project root:
 
 ```bash
 python scripts/bootstrap_admin.py
 ```
 
-The script asks for:
-
-- Administrator full name
-- Username
-- Email address
-- Password
-- Password confirmation
-
-The administrator account is created locally, and a verification email is sent.
-
-Verify the administrator email before attempting to log in.
+The script asks for the administrator's full name, username, and
+password (asked twice). The account is active immediately; sign in
+with that username and password.
 
 The script prevents creating another administrator if one already exists.
 
@@ -282,7 +239,40 @@ Each installation maintains its own local database.
 
 This means downloading CivicTrack does not download another user's accounts, complaints, or database records.
 
+Before applying a schema/data migration to an existing database, Startup
+creates a consistent timestamped SQLite backup beside it
+(`data/civictrack.db.pre-migration-*`). Migrations are idempotent and
+preserve existing complaints, history, accounts, and roles.
+
 Keep backups of your database if you need to preserve your local data.
+
+## Complaint map coordinates
+
+Complaints can store latitude/longitude plus a resolution level
+(`coordinates`, `address`, `street`, `locality`, `village`, `town`,
+`city`, `district`). Map-picked points are stored directly. When a
+complaint is typed in without a map point, CivicTrack resolves it with
+OpenStreetMap Nominatim, rate limited to one request per second and
+cached locally in the `geocode_cache` table. Only the location text is
+sent to the provider.
+
+To map complaints that already exist, preview on a copy first:
+
+```bash
+cp data/civictrack.db /tmp/civictrack-copy.db
+
+python scripts/geocode_complaints.py --database /tmp/civictrack-copy.db
+```
+
+Apply to the real database (a backup is created first):
+
+```bash
+python scripts/geocode_complaints.py --apply
+```
+
+Locations that cannot be reliably resolved stay unmapped and are listed
+by the script. Re-running the script is safe: resolved locations are
+skipped and cached lookups make no new provider requests.
 
 ---
 
@@ -341,13 +331,12 @@ python -m pip install -r requirements.txt
 
 Another application may already be using port 8000. Stop that application before starting CivicTrack.
 
-### Google Sign-In is unavailable
+### Employee dashboard redirects to login
 
-Check that `GOOGLE_CLIENT_ID` is configured correctly and that the OAuth client has the local origin registered.
-
-### Verification emails are not arriving
-
-Check the Resend API key, sender configuration, account status, and email delivery logs.
+Employee and admin areas require an active account with the right
+role. Citizens can register at `/login`; employees register through
+the API with a department and must be approved by an administrator
+at `/admin` before they can sign in.
 
 ### Database problems
 

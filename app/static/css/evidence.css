@@ -1,0 +1,270 @@
+/* CivicTrack evidence upload, gallery and lightbox. */
+
+.photo-upload-help {
+    margin: 4px 0 10px;
+    color: #9aabc8;
+    font-size: 0.86rem;
+}
+
+.photo-input {
+    width: 100%;
+    padding: 12px;
+    border: 1px dashed #344969;
+    border-radius: 10px;
+    background: #0a1120;
+    color: #dce8ff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.photo-input::file-selector-button {
+    margin-right: 12px;
+    padding: 8px 12px;
+    border: 1px solid #3d5f8f;
+    border-radius: 8px;
+    background: #172641;
+    color: #dce8ff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.photo-selection-message {
+    min-height: 20px;
+    margin: 8px 0;
+    color: #9aabc8;
+    font-size: 0.84rem;
+}
+
+.photo-selection-message[data-type="error"] {
+    color: #ff9aa6;
+}
+
+.photo-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.photo-preview:empty {
+    display: none;
+}
+
+.photo-preview-item {
+    position: relative;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid #263750;
+    border-radius: 10px;
+    background: #0a1120;
+}
+
+.photo-preview-image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+}
+
+.photo-preview-meta {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+}
+
+.photo-preview-name {
+    overflow: hidden;
+    color: #b8c5dc;
+    font-size: 0.74rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.photo-remove {
+    padding: 6px 8px;
+    border: 1px solid #5b3040;
+    border-radius: 7px;
+    background: #2a1520;
+    color: #ffabb5;
+    font: inherit;
+    font-size: 0.74rem;
+    cursor: pointer;
+}
+
+.evidence-gallery {
+    margin: 14px 0;
+    padding: 12px;
+    border: 1px solid #24334e;
+    border-radius: 12px;
+    background: #08101e;
+}
+
+.evidence-gallery-empty {
+    color: #8698b5;
+}
+
+.evidence-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.evidence-title {
+    color: #9fb6e0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.evidence-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #16283f;
+    color: #8edbff;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.evidence-empty {
+    margin: 0;
+    font-size: 0.82rem;
+}
+
+.evidence-error {
+    color: #ff9aa6;
+}
+
+.evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 8px;
+}
+
+.evidence-thumb {
+    position: relative;
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #2b405f;
+    border-radius: 9px;
+    background: #0a1424;
+    cursor: zoom-in;
+}
+
+.evidence-thumb-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 6px;
+    background: #0a1424;
+    color: #8fa6d1;
+    font-size: 0.68rem;
+    text-align: center;
+}
+
+.evidence-thumb-loaded .evidence-thumb-loading {
+    display: none;
+}
+
+.evidence-thumb:hover,
+.evidence-thumb:focus-visible {
+    border-color: #7cc8ff;
+    box-shadow: 0 0 0 2px rgba(124, 200, 255, 0.18);
+}
+
+.evidence-thumb img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    transition: transform 160ms ease;
+}
+
+.evidence-thumb:hover img {
+    transform: scale(1.03);
+}
+
+.evidence-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: 28px;
+    background: rgba(3, 7, 15, 0.92);
+    backdrop-filter: blur(5px);
+}
+
+.evidence-lightbox[hidden] {
+    display: none;
+}
+
+.evidence-lightbox img {
+    max-width: min(1100px, 92vw);
+    max-height: 82vh;
+    object-fit: contain;
+    border: 1px solid #2b405f;
+    border-radius: 12px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+
+.evidence-lightbox p {
+    max-width: 92vw;
+    margin: 10px 0 0;
+    overflow: hidden;
+    color: #b8c5dc;
+    font-size: 0.85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.evidence-lightbox-close {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    width: 42px;
+    height: 42px;
+    border: 1px solid #3d5f8f;
+    border-radius: 50%;
+    background: #111d30;
+    color: #eaf2ff;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.evidence-lightbox-open {
+    overflow: hidden;
+}
+
+/* Compact evidence inside admin tables. */
+.admin-table-container .evidence-gallery {
+    margin: 0;
+    padding: 7px;
+}
+
+.admin-table-container .evidence-heading {
+    margin-bottom: 6px;
+}
+
+.admin-table-container .evidence-grid {
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 5px;
+}
+
+@media (max-width: 600px) {
+    .evidence-grid {
+        grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    }
+
+    .evidence-lightbox {
+        padding: 14px;
+    }
+}

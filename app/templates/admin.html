@@ -1,0 +1,115 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="CivicTrack administrator dashboard.">
+    <title>Admin Dashboard | CivicTrack</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/admin.css">
+    <link rel="stylesheet" href="/static/css/evidence.css">
+    <script src="/static/js/csrf.js" defer></script>
+    <script src="/static/js/evidence.js" defer></script>
+    <script src="/static/js/admin.js" defer></script>
+</head>
+<body>
+<div class="admin-layout">
+    <aside class="admin-sidebar">
+        <a href="/" class="admin-brand">
+            <span class="admin-brand-icon">C</span>
+            <span><strong>CivicTrack</strong><small>ADMINISTRATOR</small></span>
+        </a>
+        <p class="sidebar-section-label">Workspace</p>
+        <nav class="admin-navigation">
+            <a href="#" class="admin-nav-link active"><span>Overview</span></a>
+            <a href="#" class="admin-nav-link"><span>Employees</span>
+                <span class="nav-count" id="sidebar-pending-count">0</span></a>
+            <a href="/" class="admin-nav-link"><span>Public site</span></a>
+        </nav>
+        <div class="admin-sidebar-bottom">
+            <div class="admin-profile">
+                <span class="admin-avatar">A</span>
+                <span class="admin-profile-details">
+                    <strong id="account-admin-name">Administrator</strong>
+                    <small id="account-admin-email">—</small>
+                </span>
+            </div>
+            <button type="button" class="admin-logout" id="admin-logout">Sign out</button>
+        </div>
+    </aside>
+
+    <main class="admin-main">
+        <div class="admin-topbar">
+            <div>
+                <p class="admin-breadcrumb">CivicTrack / Administration</p>
+                <h1>Admin dashboard</h1>
+            </div>
+            <div class="admin-topbar-actions">
+                <span class="admin-role-badge">ADMIN</span>
+                <button type="button" class="admin-refresh-button" id="admin-refresh">↻ Refresh</button>
+            </div>
+        </div>
+
+        <p id="admin-message" class="admin-message" role="status" aria-live="polite"></p>
+
+        <section class="admin-section admin-welcome">
+            <div>
+                <span class="admin-eyebrow">OVERVIEW</span>
+                <h2>Welcome, <span id="welcome-admin-name">Administrator</span></h2>
+                <p>Approve employee accounts and review complaint activity.
+                   Signed in as <strong id="admin-name">Administrator</strong>.</p>
+            </div>
+        </section>
+
+        <section class="admin-section">
+            <div class="admin-stats-grid">
+                <article class="admin-stat-card"><span class="stat-label">Employees</span><strong id="stat-employees-total">0</strong><small class="stat-description">Registered employees</small></article>
+                <article class="admin-stat-card pending-card"><span class="stat-label">Pending approval</span><strong id="stat-employees-pending">0</strong><small class="stat-description">Awaiting your decision</small></article>
+                <article class="admin-stat-card active-card"><span class="stat-label">Active employees</span><strong id="stat-employees-active">0</strong><small class="stat-description">Approved accounts</small></article>
+                <article class="admin-stat-card rejected-card"><span class="stat-label">Rejected</span><strong id="stat-employees-rejected">0</strong><small class="stat-description">Rejected accounts</small></article>
+                <article class="admin-stat-card"><span class="stat-label">Complaints</span><strong id="stat-complaints-total">0</strong><small class="stat-description">All submitted</small></article>
+                <article class="admin-stat-card pending-card"><span class="stat-label">Pending review</span><strong id="stat-complaints-pending">0</strong><small class="stat-description">Awaiting review</small></article>
+                <article class="admin-stat-card progress-card"><span class="stat-label">In progress</span><strong id="stat-complaints-progress">0</strong><small class="stat-description">Being worked on</small></article>
+                <article class="admin-stat-card active-card"><span class="stat-label">Resolved</span><strong id="stat-complaints-resolved">0</strong><small class="stat-description">Completed</small></article>
+            </div>
+        </section>
+
+        <section class="admin-section">
+            <div class="admin-section-heading">
+                <div>
+                    <h2>Employee accounts</h2>
+                    <p>Approve or reject pending employee registrations.</p>
+                </div>
+                <select id="employee-filter" class="admin-filter" aria-label="Filter employees">
+                    <option value="all">All employees</option>
+                    <option value="pending_approval">Pending approval</option>
+                    <option value="active">Active</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="suspended">Suspended</option>
+                </select>
+            </div>
+            <div class="admin-table-container">
+                <table>
+                    <thead><tr><th>Employee</th><th>Department</th><th>Verification</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+                    <tbody id="employee-table-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="admin-section">
+            <div class="admin-section-heading">
+                <div><h2>Recent complaints</h2><p>Latest submissions across departments.</p></div>
+            </div>
+            <div class="admin-table-container">
+                <table>
+                    <thead><tr><th>Reference</th><th>Complaint</th><th>Category</th><th>Department</th><th>Status</th><th>Evidence</th><th>Submitted</th></tr></thead>
+                    <tbody id="complaint-table-body"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+</body>
+</html>

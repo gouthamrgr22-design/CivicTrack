@@ -12,6 +12,21 @@ const complaintList = document.querySelector("#complaint-list");
 const statusFilter = document.querySelector("#status-filter");
 const formMessage = document.querySelector("#form-message");
 
+const photoInput = document.querySelector("#complaint-photos");
+const photoPreview = document.querySelector("#photo-preview");
+const photoMessage = document.querySelector("#photo-selection-message");
+
+const MAX_PHOTOS = 5;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+]);
+
+let selectedPhotos = [];
+let photoObjectURLs = [];
+
 // Cache tracking responses so expanded timelines can be
 // redrawn when the user changes the language.
 const trackingDataCache = new Map();
@@ -111,14 +126,15 @@ function createElement(tag, className = "", text = "") {
 
 function updateStatistics(statistics) {
 
-    document.querySelector("#total-count").textContent =
-        statistics.total;
+    // #total-count etc. only exist on the dashboard page;
+    // app.js is loaded by report.html, which has no statistics.
+    const total = document.querySelector("#total-count");
+    const pending = document.querySelector("#pending-count");
+    const resolved = document.querySelector("#resolved-count");
 
-    document.querySelector("#pending-count").textContent =
-        statistics.pending;
-
-    document.querySelector("#resolved-count").textContent =
-        statistics.resolved;
+    if (total) total.textContent = statistics.total;
+    if (pending) pending.textContent = statistics.pending;
+    if (resolved) resolved.textContent = statistics.resolved;
 
 }
 
@@ -543,6 +559,12 @@ async function loadTracking(reference, historyCell) {
 
 async function loadDashboard() {
 
+    // Dashboard/table elements do not exist on report.html;
+    // loading there would throw and overwrite the form message.
+    if (!complaintList || !statusFilter) {
+        return;
+    }
+
     try {
 
         const response = await fetch(
@@ -581,6 +603,169 @@ async function loadDashboard() {
 
 
 // ==========================================
+// COMPLAINT PHOTO SELECTION
+// ==========================================
+
+function setPhotoMessage(text, type = "") {
+
+    if (!photoMessage) return;
+
+    photoMessage.textContent = text;
+
+    if (type) {
+        photoMessage.dataset.type = type;
+    } else {
+        delete photoMessage.dataset.type;
+    }
+}
+
+
+function renderPhotoSelection() {
+
+    if (!photoPreview) return;
+
+    for (const url of photoObjectURLs) {
+        URL.revokeObjectURL(url);
+    }
+    photoObjectURLs = [];
+
+    photoPreview.replaceChildren();
+
+    selectedPhotos.forEach((file, index) => {
+
+        const item = document.createElement("figure");
+        item.className = "photo-preview-item";
+
+        const image = document.createElement("img");
+        image.className = "photo-preview-image";
+        image.alt = `Selected photo ${index + 1}: ${file.name}`;
+
+        const url = URL.createObjectURL(file);
+        photoObjectURLs.push(url);
+        image.src = url;
+
+        const meta = document.createElement("figcaption");
+        meta.className = "photo-preview-meta";
+
+        const name = document.createElement("span");
+        name.className = "photo-preview-name";
+        name.textContent = file.name;
+        name.title = file.name;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "photo-remove";
+        remove.dataset.removePhoto = String(index);
+        remove.textContent = "Remove";
+
+        meta.append(name, remove);
+        item.append(image, meta);
+        photoPreview.appendChild(item);
+    });
+
+    setPhotoMessage(
+        selectedPhotos.length
+            ? `${selectedPhotos.length} of ${MAX_PHOTOS} photos selected.`
+            : `No photos selected. Up to ${MAX_PHOTOS} images, 5 MB each.`
+    );
+}
+
+
+function addPhotos(fileList) {
+
+    const errors = [];
+
+    for (const file of Array.from(fileList || [])) {
+
+        if (selectedPhotos.length >= MAX_PHOTOS) {
+            errors.push(`Only ${MAX_PHOTOS} photos can be attached.`);
+            break;
+        }
+
+        if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
+            errors.push(`${file.name}: use JPEG, PNG or WebP.`);
+            continue;
+        }
+
+        if (file.size > MAX_PHOTO_BYTES) {
+            errors.push(`${file.name}: larger than 5 MB.`);
+            continue;
+        }
+
+        if (file.size === 0) {
+            errors.push(`${file.name}: file is empty.`);
+            continue;
+        }
+
+        const duplicate = selectedPhotos.some(existing =>
+            existing.name === file.name &&
+            existing.size === file.size &&
+            existing.lastModified === file.lastModified
+        );
+
+        if (!duplicate) {
+            selectedPhotos.push(file);
+        }
+    }
+
+    if (photoInput) {
+        // Allow selecting the same file again after removing it.
+        photoInput.value = "";
+    }
+
+    renderPhotoSelection();
+
+    if (errors.length) {
+        setPhotoMessage(errors.join(" "), "error");
+    }
+}
+
+
+function fileToDataURL(file) {
+
+    return new Promise((resolve, reject) => {
+
+        const reader = new FileReader();
+
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(
+            new Error(`Could not read ${file.name}.`)
+        );
+
+        reader.readAsDataURL(file);
+    });
+}
+
+
+if (photoInput) {
+    photoInput.addEventListener(
+        "change",
+        () => addPhotos(photoInput.files)
+    );
+}
+
+if (photoPreview) {
+    photoPreview.addEventListener("click", event => {
+
+        const button = event.target.closest("[data-remove-photo]");
+
+        if (!button) return;
+
+        const index = Number(button.dataset.removePhoto);
+
+        if (!Number.isInteger(index) || index < 0) return;
+
+        selectedPhotos.splice(index, 1);
+        renderPhotoSelection();
+    });
+}
+
+if (photoPreview) {
+    renderPhotoSelection();
+}
+
+
+// ==========================================
 // SUBMIT CITIZEN COMPLAINT
 // ==========================================
 
@@ -610,6 +795,27 @@ complaintForm.addEventListener("submit", async event => {
 
     };
 
+    // Preserve the map-picked coordinates (v4-map.js writes them
+    // to the hidden #latitude/#longitude inputs and exposes
+    // CivicTrackMap.getSelection()). They used to be dropped here.
+    const mapSelection =
+        window.CivicTrackMap &&
+        typeof window.CivicTrackMap.getSelection === "function"
+            ? window.CivicTrackMap.getSelection()
+            : null;
+
+    const latitude = mapSelection
+        ? mapSelection.latitude
+        : Number(formData.get("latitude"));
+    const longitude = mapSelection
+        ? mapSelection.longitude
+        : Number(formData.get("longitude"));
+
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        complaintData.latitude = latitude;
+        complaintData.longitude = longitude;
+    }
+
 
     const button = complaintForm.querySelector(
         'button[type="submit"]'
@@ -622,14 +828,34 @@ complaintForm.addEventListener("submit", async event => {
 
     try {
 
+        if (!window.CivicTrackCSRF) {
+            throw new Error(
+                "Security protection failed to load. Please reload the page."
+            );
+        }
+        const csrfHeaders = await window.CivicTrackCSRF.csrfHeaders({
+            "Content-Type": "application/json"
+        });
+
+        const photoPayload = [];
+
+        for (const file of selectedPhotos) {
+            photoPayload.push({
+                filename: file.name,
+                data: await fileToDataURL(file)
+            });
+        }
+
+        if (photoPayload.length) {
+            complaintData.photos = photoPayload;
+        }
+
         const response = await fetch(
             "/api/complaints",
             {
                 method: "POST",
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                headers: csrfHeaders,
 
                 body: JSON.stringify(complaintData)
             }
@@ -647,11 +873,17 @@ complaintForm.addEventListener("submit", async event => {
 
         complaintForm.reset();
 
+        selectedPhotos = [];
+        renderPhotoSelection();
+
         formMessage.textContent = tr("form.submitted", {
             reference: data.complaint.reference
         });
 
-        statusFilter.value = "All";
+        // report.html has no dashboard filter/statistics elements.
+        if (statusFilter) {
+            statusFilter.value = "All";
+        }
 
         await loadDashboard();
 
@@ -672,6 +904,9 @@ complaintForm.addEventListener("submit", async event => {
 // TRACKING BUTTON
 // ==========================================
 
+// #complaint-list only exists on pages with a complaint table;
+// report.html loads app.js for the form only.
+if (complaintList) {
 complaintList.addEventListener("click", async event => {
 
     const button = event.target.closest(
@@ -740,6 +975,7 @@ complaintList.addEventListener("click", async event => {
     }
 
 });
+} // end if (complaintList)
 
 
 // ==========================================
@@ -749,6 +985,8 @@ complaintList.addEventListener("click", async event => {
 document.addEventListener(
     "civictrack:languageChanged",
     () => {
+
+        if (!complaintList) return;
 
         // Remember which tracking panels are currently open.
 
@@ -817,11 +1055,17 @@ document.addEventListener(
 // FILTER AND START APPLICATION
 // ==========================================
 
-statusFilter.addEventListener(
-    "change",
-    renderComplaints
-);
+if (statusFilter) {
+    statusFilter.addEventListener(
+        "change",
+        renderComplaints
+    );
+}
 
 
-loadDashboard();
+// Only pages with a complaint table load the dashboard data;
+// report.html submits via the form handler above.
+if (complaintList && statusFilter) {
+    loadDashboard();
+}
 

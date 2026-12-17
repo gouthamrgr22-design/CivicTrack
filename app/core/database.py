@@ -13,12 +13,173 @@ Features:
 import sqlite3
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DATABASE_PATH = PROJECT_ROOT / "data" / "civictrack.db"
+
+# Expected schema pieces used to detect whether an existing database
+# needs a migration (and therefore a safety backup) before startup.
+EXPECTED_TABLES = {
+    "users",
+    "login_attempts",
+    "auth_tokens",
+    "user_sessions",
+    "complaints",
+    "complaint_updates",
+    "complaint_images",
+    "geocode_cache",
+}
+
+EXPECTED_USER_COLUMNS = {
+    "id", "full_name", "email", "password_hash", "created_at",
+    "username", "normalized_username", "role", "account_status",
+    "email_verified", "department", "updated_at", "is_active",
+}
+
+EXPECTED_COMPLAINT_COLUMNS = {
+    "id", "reference", "title", "category", "location", "description",
+    "status", "created_at", "user_id", "review_status", "department",
+    "assigned_employee", "rejection_reason", "resolution_note",
+    "updated_at", "latitude", "longitude", "location_accuracy",
+    "location_source", "geocoded_at",
+}
+
+EXPECTED_COMPLAINT_UPDATE_COLUMNS = {
+    "id", "complaint_id", "actor_name", "action", "message",
+    "previous_status", "new_status", "created_at",
+}
+
+EXPECTED_COMPLAINT_IMAGE_COLUMNS = {
+    "id", "complaint_id", "stored_filename", "original_filename",
+    "mime_type", "file_size", "created_at",
+}
+
+EXPECTED_INDEXES = {
+    "idx_users_normalized_username",
+    "idx_users_username",
+    "idx_auth_tokens_user",
+    "idx_login_attempts_lookup",
+    "idx_complaints_user",
+    "idx_sessions_user",
+    "idx_complaint_review",
+    "idx_complaint_updates",
+    "idx_complaint_images",
+    "idx_sessions_expiry",
+}
+
+
+# ==========================================
+# BACKUPS
+# ==========================================
+
+def backup_database(label="pre-migration"):
+    """Create a consistent timestamped backup next to DATABASE_PATH.
+
+    Uses SQLite's online backup API so the copy is transactionally
+    consistent. Returns the backup Path (or None when no database
+    file exists yet). Existing backups are never overwritten.
+    """
+
+    if not DATABASE_PATH.exists():
+        return None
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    backup_path = DATABASE_PATH.with_name(
+        f"{DATABASE_PATH.name}.{label}-{stamp}"
+    )
+    counter = 1
+    while backup_path.exists():
+        backup_path = DATABASE_PATH.with_name(
+            f"{DATABASE_PATH.name}.{label}-{stamp}-{counter}"
+        )
+        counter += 1
+
+    source = sqlite3.connect(DATABASE_PATH)
+    destination = sqlite3.connect(backup_path)
+    try:
+        source.backup(destination)
+    except Exception:
+        destination.close()
+        source.close()
+        try:
+            backup_path.unlink()
+        except OSError:
+            pass
+        raise
+    destination.close()
+    source.close()
+    return backup_path
+
+
+def _schema_needs_migration():
+    """True when an existing database is missing expected schema pieces."""
+
+    if not DATABASE_PATH.exists() or DATABASE_PATH.stat().st_size == 0:
+        return False
+
+    try:
+        connection = sqlite3.connect(
+            f"file:{DATABASE_PATH}?mode=ro", uri=True
+        )
+    except sqlite3.Error:
+        return True
+
+    try:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if not EXPECTED_TABLES.issubset(tables):
+            return True
+
+        checks = (
+            ("users", EXPECTED_USER_COLUMNS),
+            ("complaints", EXPECTED_COMPLAINT_COLUMNS),
+            ("complaint_updates", EXPECTED_COMPLAINT_UPDATE_COLUMNS),
+            ("complaint_images", EXPECTED_COMPLAINT_IMAGE_COLUMNS),
+        )
+        for table, expected_columns in checks:
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    f"PRAGMA table_info({table})"
+                ).fetchall()
+            }
+            if not expected_columns.issubset(columns):
+                return True
+
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            ).fetchall()
+        }
+        if not EXPECTED_INDEXES.issubset(indexes):
+            return True
+
+        # Data migration: existing usernames not yet normalized.
+        row = connection.execute("""
+            SELECT 1 FROM users
+            WHERE username IS NOT NULL
+              AND trim(username) != ''
+              AND (normalized_username IS NULL
+                   OR normalized_username = '')
+            LIMIT 1
+        """).fetchone()
+        if row is not None:
+            return True
+
+        return False
+    except sqlite3.Error:
+        return True
+    finally:
+        connection.close()
 
 
 # ==========================================
@@ -60,6 +221,12 @@ def get_connection():
 
 def initialize_database():
 
+    # Back up an existing database before applying any pending schema
+    # or data migration. Fresh databases and already-migrated
+    # databases do not create a backup. Safe to run repeatedly.
+    if _schema_needs_migration():
+        backup_database("pre-migration")
+
     with get_connection() as connection:
 
         # ==========================================
@@ -77,7 +244,32 @@ def initialize_database():
 
                 password_hash TEXT NOT NULL,
 
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                username TEXT,
+
+                normalized_username TEXT,
+
+                role TEXT NOT NULL DEFAULT 'citizen'
+                CHECK(role IN ('citizen', 'employee', 'admin')),
+
+                account_status TEXT NOT NULL DEFAULT 'active'
+                CHECK(account_status IN (
+                    'active',
+                    'pending_approval',
+                    'rejected',
+                    'suspended'
+                )),
+
+                email_verified INTEGER NOT NULL DEFAULT 0
+                CHECK(email_verified IN (0, 1)),
+
+                department TEXT,
+
+                updated_at TEXT,
+
+                is_active INTEGER NOT NULL DEFAULT 1
+                CHECK(is_active IN (0, 1))
 
             )
         """)
@@ -120,6 +312,15 @@ def initialize_database():
 
             "department": "TEXT",
 
+            "normalized_username": "TEXT",
+
+            "updated_at": "TEXT",
+
+            "is_active": """
+                INTEGER NOT NULL DEFAULT 1
+                CHECK(is_active IN (0, 1))
+            """,
+
         }
 
         for column_name, definition in user_columns.items():
@@ -131,6 +332,76 @@ def initialize_database():
                     f"{column_name} {definition}"
                 )
 
+
+        # Backfill normalized usernames / timestamps / active flag.
+        # Idempotent: safe to run on every startup. Uses the same
+        # casefold normalization as the authentication service.
+        user_rows = connection.execute("""
+            SELECT id, username, normalized_username
+            FROM users
+            WHERE username IS NOT NULL
+        """).fetchall()
+
+        for row in user_rows:
+            normalized = row["username"].strip().casefold()
+            if not normalized:
+                if row["normalized_username"] is not None:
+                    connection.execute(
+                        "UPDATE users SET normalized_username = NULL "
+                        "WHERE id = ?",
+                        (row["id"],),
+                    )
+            elif row["normalized_username"] != normalized:
+                connection.execute(
+                    "UPDATE users SET normalized_username = ? WHERE id = ?",
+                    (normalized, row["id"]),
+                )
+
+        connection.execute("""
+            UPDATE users
+            SET updated_at = COALESCE(updated_at, created_at)
+            WHERE updated_at IS NULL
+        """)
+
+        # account_status remains the source of truth for approval state;
+        # is_active is its derived boolean equivalent.
+        connection.execute("""
+            UPDATE users
+            SET is_active = CASE
+                WHEN account_status = 'active' THEN 1 ELSE 0 END
+        """)
+
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_username
+            ON users(normalized_username)
+            WHERE normalized_username IS NOT NULL
+        """)
+
+        # ==========================================
+        # LOGIN ATTEMPTS (rate limiting)
+        # ==========================================
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS login_attempts (
+
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                username_normalized TEXT NOT NULL,
+
+                ip_address TEXT NOT NULL DEFAULT '',
+
+                success INTEGER NOT NULL DEFAULT 0
+                CHECK(success IN (0, 1)),
+
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup
+            ON login_attempts(username_normalized, ip_address, created_at)
+        """)
 
         # ==========================================
         # AUTHENTICATION TOKENS
@@ -273,6 +544,23 @@ def initialize_database():
 
             "updated_at": "TEXT",
 
+            # Complaint coordinates. These are only ever set from a real
+            # source: a map-picked point, stored coordinate text, or a
+            # geocoding result. They are never invented.
+            "latitude": "REAL",
+
+            "longitude": "REAL",
+
+            # Resolution level of the marker, e.g. coordinates, address,
+            # street, locality, village, town, city, district.
+            "location_accuracy": "TEXT",
+
+            # Where the coordinates came from: map-picker,
+            # stored-coordinates or nominatim.
+            "location_source": "TEXT",
+
+            "geocoded_at": "TEXT",
+
         }
 
         for name, definition in new_columns.items():
@@ -283,6 +571,38 @@ def initialize_database():
                     f"ALTER TABLE complaints ADD COLUMN "
                     f"{name} {definition}"
                 )
+
+        # ==========================================
+        # GEOCODING CACHE
+        # ==========================================
+        #
+        # Location text -> coordinates, so the same address is never sent
+        # to the geocoding provider twice. Unresolved lookups are cached
+        # too (with a timestamp) so failures are not retried in a loop.
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS geocode_cache (
+
+                query_key TEXT PRIMARY KEY,
+
+                latitude REAL,
+
+                longitude REAL,
+
+                accuracy TEXT,
+
+                display_name TEXT,
+
+                status TEXT NOT NULL DEFAULT 'resolved'
+                    CHECK(status IN ('resolved', 'unresolved')),
+
+                provider TEXT,
+
+                fetched_at TEXT NOT NULL
+                    DEFAULT CURRENT_TIMESTAMP
+
+            )
+        """)
 
         # ==========================================
         # AUTOMATIC DEPARTMENT ROUTING
@@ -348,6 +668,39 @@ def initialize_database():
                     ON DELETE CASCADE
 
             )
+        """)
+
+        # ==========================================
+        # COMPLAINT EVIDENCE IMAGES
+        # ==========================================
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS complaint_images (
+
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                complaint_id INTEGER NOT NULL,
+
+                stored_filename TEXT NOT NULL UNIQUE,
+
+                original_filename TEXT,
+
+                mime_type TEXT NOT NULL,
+
+                file_size INTEGER NOT NULL,
+
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (complaint_id)
+                    REFERENCES complaints(id)
+                    ON DELETE CASCADE
+
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_complaint_images
+            ON complaint_images(complaint_id)
         """)
 
         # ==========================================

@@ -8,11 +8,11 @@ Citizen website:
 Health check:
     GET  /health
 
-Citizen authentication:
-    POST /api/auth/register
+Staff authentication:
     POST /api/auth/login
     GET  /api/auth/me
     POST /api/auth/logout
+    POST /api/auth/register
 
 Citizen complaint APIs:
     GET  /api/complaints
@@ -27,11 +27,13 @@ Employee dashboard:
     POST /api/employee/complaints/{id}/action
 
 Local development prototype.
-Employee actions are intentionally accessible without login.
+All state-changing requests require CSRF validation.
 """
 
+import hmac
 import json
 import os
+import secrets
 
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +43,7 @@ from urllib.parse import unquote, urlsplit
 from core.database import DATABASE_PATH, initialize_database
 
 from services.auth_service import (
+    TooManyAttemptsError,
     register_account,
     authenticate_user,
     create_session,
@@ -48,16 +51,26 @@ from services.auth_service import (
     revoke_session,
 )
 
+from services.admin_service import (
+    get_admin_overview,
+    decide_employee,
+)
+
 from services.complaint_service import (
     submit_complaint,
     list_complaints,
     get_citizen_complaints,
+    get_citizen_complaint,
+    get_citizen_complaint_updates,
     get_dashboard_statistics,
     get_employee_data,
     get_employee_history,
     employee_action,
     get_public_tracking,
+    get_complaint_image,
 )
+
+from services.image_service import upload_directory
 
 
 HOST = "127.0.0.1"
@@ -67,15 +80,21 @@ APP_DIR = Path(__file__).resolve().parent
 
 MAX_REQUEST_SIZE = 32768
 
+# Complaint submissions may carry up to five 5 MB images encoded as
+# base64 JSON, so they need a larger (still bounded) body limit.
+MAX_COMPLAINT_REQUEST_SIZE = 40 * 1024 * 1024
+
 SESSION_COOKIE_NAME = "civictrack_session"
 SESSION_MAX_AGE = 604800
 
-DEMO_EMPLOYEE = {
-    "name": "CivicTrack Employee",
-    "department": "All Departments",
-}
+CSRF_COOKIE_NAME = "civictrack_csrf"
+CSRF_HEADER = "X-CSRF-Token"
 
-EMPLOYEE_SCOPE = "ALL"
+# Shared local operator for the default employee dashboard. This is a
+# local development/demo identity, not a production authorization model.
+DEFAULT_EMPLOYEE_NAME = "CivicTrack Staff"
+DEFAULT_EMPLOYEE_DEPARTMENT = "All Departments"
+DEFAULT_EMPLOYEE_SCOPE = "ALL"
 
 
 class CivicTrackHandler(SimpleHTTPRequestHandler):
@@ -108,20 +127,26 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         )
 
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+
+        self.send_header(
+            "Referrer-Policy",
+            "strict-origin-when-cross-origin",
+        )
 
         if headers:
             for name, value in headers:
                 self.send_header(name, value)
 
         self.end_headers()
-
         self.wfile.write(body)
 
     # ==========================================
     # JSON REQUEST
     # ==========================================
 
-    def read_json(self):
+    def read_json(self, max_size=MAX_REQUEST_SIZE):
 
         try:
             length = int(
@@ -131,7 +156,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         except ValueError:
             raise ValueError("Invalid request length.")
 
-        if length <= 0 or length > MAX_REQUEST_SIZE:
+        if length <= 0 or length > max_size:
             raise ValueError("Invalid or oversized request.")
 
         try:
@@ -147,27 +172,43 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         return data
 
     # ==========================================
+    # COOKIE PARSING
+    # ==========================================
+
+    def _cookie_value(self, name):
+        """
+        Extract a cookie by name without allowing malformed,
+        unrelated cookie entries to invalidate the entire header.
+        """
+
+        raw_cookie = self.headers.get("Cookie", "")
+
+        for part in raw_cookie.split(";"):
+
+            key, separator, value = part.strip().partition("=")
+
+            if not separator or key.strip() != name:
+                continue
+
+            value = value.strip()
+
+            if (
+                len(value) >= 2
+                and value.startswith('"')
+                and value.endswith('"')
+            ):
+                value = value[1:-1]
+
+            return value if value else None
+
+        return None
+
+    # ==========================================
     # SESSION MANAGEMENT
     # ==========================================
 
     def get_session_token(self):
-
-        cookie = SimpleCookie()
-
-        try:
-            cookie.load(
-                self.headers.get("Cookie", "")
-            )
-
-        except Exception:
-            return None
-
-        morsel = cookie.get(SESSION_COOKIE_NAME)
-
-        if morsel is None:
-            return None
-
-        return morsel.value
+        return self._cookie_value(SESSION_COOKIE_NAME)
 
     def get_authenticated_user(self):
 
@@ -206,6 +247,209 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         return cookie
 
     # ==========================================
+    # CSRF PROTECTION
+    # Double-submit cookie
+    # ==========================================
+
+    def csrf_cookie_header(self, token):
+
+        cookie = (
+            f"{CSRF_COOKIE_NAME}={token}; "
+            "SameSite=Lax; "
+            "Path=/; "
+            "Max-Age=604800"
+        )
+
+        if os.environ.get("CIVICTRACK_HTTPS") == "1":
+            cookie += "; Secure"
+
+        return cookie
+
+    def require_csrf(self):
+        """Validate the double-submit CSRF cookie and header."""
+
+        raw_cookie = self.headers.get("Cookie", "")
+
+        cookie_matches = [
+            part.strip().partition("=")[2].strip()
+            for part in raw_cookie.split(";")
+            if part.strip().partition("=")[0].strip()
+            == CSRF_COOKIE_NAME
+        ]
+
+        cookie_token = self._cookie_value(CSRF_COOKIE_NAME)
+        header_token = self.headers.get(CSRF_HEADER, "")
+
+        cookie_present = bool(cookie_token)
+        header_present = bool(header_token)
+
+        cookie_length = len(cookie_token) if cookie_token else 0
+        header_length = len(header_token) if header_token else 0
+
+        tokens_match = (
+            bool(cookie_token)
+            and bool(header_token)
+            and hmac.compare_digest(
+                cookie_token,
+                header_token,
+            )
+        )
+
+        valid = (
+            cookie_length >= 32
+            and header_length >= 32
+            and tokens_match
+        )
+
+        print(
+            "[CSRF DEBUG] "
+            f"path={urlsplit(self.path).path} "
+            f"cookies={len(cookie_matches)} "
+            f"cookie_present={cookie_present} "
+            f"header_present={header_present} "
+            f"cookie_length={cookie_length} "
+            f"header_length={header_length} "
+            f"match={tokens_match} "
+            f"valid={valid}",
+            flush=True,
+        )
+
+        return valid
+
+    def send_csrf_failure(self):
+
+        self.send_json(
+            403,
+            {"error": "Invalid or missing CSRF token."},
+        )
+
+    # ==========================================
+    # ROLE AND ACCESS CONTROL
+    # ==========================================
+
+    def require_role(self, *roles):
+
+        user = self.get_authenticated_user()
+
+        if user is None:
+            self.send_json(
+                401,
+                {"error": "Authentication required."},
+            )
+            return None
+
+        if user.get("role") not in roles:
+            self.send_json(
+                403,
+                {"error": "You do not have permission."},
+            )
+            return None
+
+        return user
+
+    def _require_page_role(self, *roles):
+
+        user = self.get_authenticated_user()
+
+        if user is None:
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.end_headers()
+            return None
+
+        if user.get("role") not in roles:
+            self.send_json(
+                403,
+                {"error": "You do not have permission."},
+            )
+            return None
+
+        return user
+
+    def employee_scope(self, user):
+
+        if user.get("role") == "admin":
+            return user.get("full_name", "Administrator"), "ALL"
+
+        return (
+            user.get("full_name"),
+            user.get("department"),
+        )
+
+    def employee_operator(self):
+        """(name, scope, display_department) for this request.
+
+        Anonymous requests use the shared local operator. An authenticated
+        employee/admin keeps their existing identity and scope; any other
+        authenticated role is still rejected. Returns None after sending an
+        error response.
+        """
+
+        user = self.get_authenticated_user()
+
+        if user is None:
+            return (
+                DEFAULT_EMPLOYEE_NAME,
+                DEFAULT_EMPLOYEE_SCOPE,
+                DEFAULT_EMPLOYEE_DEPARTMENT,
+            )
+
+        if user.get("role") not in ("employee", "admin"):
+            self.send_json(
+                403,
+                {"error": "You do not have permission."},
+            )
+            return None
+
+        employee_name, scope = self.employee_scope(user)
+
+        if scope is None:
+            self.send_json(
+                403,
+                {
+                    "error": (
+                        "No department assigned to your account."
+                    )
+                },
+            )
+            return None
+
+        return (
+            employee_name,
+            scope,
+            "All Departments" if scope == "ALL" else scope,
+        )
+
+    def can_view_complaint_image(self, image):
+        """Match image access to complaint ownership/staff scope."""
+
+        # Guest complaints have no private owner.
+        if image.get("user_id") is None:
+            return True
+
+        user = self.get_authenticated_user()
+
+        if user is None:
+            # The local shared employee operator is anonymous and has
+            # ALL scope, exactly like /api/employee/complaints.
+            return True
+
+        role = user.get("role")
+
+        if role == "admin":
+            return True
+
+        if role == "employee":
+            department = user.get("department")
+            return (
+                department is not None
+                and image.get("department") == department
+            )
+
+        # Signed-in citizens only see evidence for their own complaint.
+        return user.get("id") == image.get("user_id")
+
+    # ==========================================
     # STATIC FILE SECURITY
     # ==========================================
 
@@ -220,6 +464,18 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         elif url_path == "/employee":
             url_path = "/templates/employee_dashboard.html"
+
+        elif url_path == "/login":
+            url_path = "/templates/login.html"
+
+        elif url_path == "/register":
+            url_path = "/templates/register.html"
+
+        elif url_path == "/admin":
+            url_path = "/templates/admin.html"
+
+        elif url_path == "/my-complaints":
+            url_path = "/templates/my_complaints.html"
 
         requested = (
             APP_DIR / url_path.lstrip("/")
@@ -236,7 +492,60 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         ):
             return str(APP_DIR / "__not_found__")
 
+        if (
+            ".before-" in requested.name
+            or requested.name.endswith(
+                (".bak", ".backup", ".orig")
+            )
+        ):
+            return str(APP_DIR / "__not_found__")
+
         return str(requested)
+
+    def end_headers(self):
+
+        path = urlsplit(self.path).path
+
+        if path.endswith((".js", ".css", ".html")) or path in (
+            "/", "/login", "/register", "/admin", "/employee",
+            "/my-complaints",
+        ):
+
+            already = any(
+                b"cache-control:" in header.lower()
+                for header in self._headers_buffer
+            )
+
+            if not already:
+                self.send_header(
+                    "Cache-Control",
+                    "no-cache",
+                )
+
+        security_headers = (
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            (
+                "Referrer-Policy",
+                "strict-origin-when-cross-origin",
+            ),
+        )
+
+        for name, value in security_headers:
+
+            marker = (
+                name.lower() + ":"
+            ).encode("ascii")
+
+            already_present = any(
+                marker in header.lower()
+                for header in self._headers_buffer
+            )
+
+            if not already_present:
+                self.send_header(name, value)
+
+        super().end_headers()
 
     def list_directory(self, path):
 
@@ -255,9 +564,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         path = urlsplit(self.path).path
 
-        # ======================================
-        # APPLICATION HEALTH CHECK
-        # ======================================
+        # HEALTH CHECK
 
         if path == "/health":
 
@@ -269,12 +576,37 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                     "version": "4.0",
                 },
             )
-
             return
 
-        # ======================================
-        # CURRENT CITIZEN SESSION
-        # ======================================
+        # CSRF TOKEN
+
+        if path == "/api/auth/csrf":
+
+            token = self._cookie_value(
+                CSRF_COOKIE_NAME
+            )
+
+            headers = []
+
+            if not token or len(token) < 32:
+
+                token = secrets.token_urlsafe(32)
+
+                headers.append(
+                    (
+                        "Set-Cookie",
+                        self.csrf_cookie_header(token),
+                    )
+                )
+
+            self.send_json(
+                200,
+                {"csrf_token": token},
+                headers=headers,
+            )
+            return
+
+        # CURRENT SESSION
 
         if path == "/api/auth/me":
 
@@ -285,7 +617,6 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                     401,
                     {"error": "Authentication required."},
                 )
-
             else:
                 self.send_json(
                     200,
@@ -294,45 +625,48 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
         # FAVICON
-        # ======================================
 
         if path == "/favicon.ico":
 
             self.send_response(204)
             self.end_headers()
-
             return
 
-        # ======================================
         # CITIZEN WEBSITE
-        # ======================================
 
         if path == "/":
 
             self.path = "/templates/index.html"
-
             super().do_GET()
-
             return
 
-        # ======================================
         # EMPLOYEE DASHBOARD
-        # Existing prototype access preserved.
-        # ======================================
 
-        if path == "/employee":
+        if path in (
+            "/employee",
+            "/templates/employee_dashboard.html",
+        ):
 
             self.path = "/templates/employee_dashboard.html"
-
             super().do_GET()
-
             return
 
-        # ======================================
+        # ADMIN DASHBOARD
+
+        if path in (
+            "/admin",
+            "/templates/admin.html",
+        ):
+
+            if self._require_page_role("admin") is None:
+                return
+
+            self.path = "/templates/admin.html"
+            super().do_GET()
+            return
+
         # PRIVATE CITIZEN COMPLAINT HISTORY
-        # ======================================
 
         if path == "/api/my/complaints":
 
@@ -343,7 +677,6 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                     401,
                     {"error": "Authentication required."},
                 )
-
                 return
 
             try:
@@ -372,9 +705,71 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
+        # PRIVATE CITIZEN COMPLAINT DETAIL
+
+        my_parts = path.strip("/").split("/")
+
+        if (
+            len(my_parts) == 4
+            and my_parts[:3] == [
+                "api",
+                "my",
+                "complaints",
+            ]
+        ):
+
+            user = self.get_authenticated_user()
+
+            if user is None:
+                self.send_json(
+                    401,
+                    {"error": "Authentication required."},
+                )
+                return
+
+            try:
+                complaint_id = int(my_parts[3])
+
+            except ValueError:
+                self.send_json(
+                    404,
+                    {"error": "Complaint not found."},
+                )
+                return
+
+            complaint = get_citizen_complaint(
+                user["id"],
+                complaint_id,
+            )
+
+            if complaint is None:
+                self.send_json(
+                    404,
+                    {"error": "Complaint not found."},
+                )
+            else:
+                updates = get_citizen_complaint_updates(
+                    user["id"],
+                    complaint_id,
+                )
+
+                if updates is None:
+                    self.send_json(
+                        404,
+                        {"error": "Complaint not found."},
+                    )
+                else:
+                    self.send_json(
+                        200,
+                        {
+                            "complaint": complaint,
+                            "updates": updates,
+                        },
+                    )
+
+            return
+
         # PUBLIC CITIZEN COMPLAINTS
-        # ======================================
 
         if path == "/api/complaints":
 
@@ -401,9 +796,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
         parts = path.strip("/").split("/")
 
-        # ======================================
         # PUBLIC COMPLAINT TRACKING
-        # ======================================
 
         if (
             len(parts) == 4
@@ -421,7 +814,6 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                         404,
                         {"error": "Complaint not found."},
                     )
-
                 else:
                     self.send_json(
                         200,
@@ -444,18 +836,99 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
+        # COMPLAINT EVIDENCE IMAGE
+
+        if (
+            len(parts) == 5
+            and parts[:2] == ["api", "complaints"]
+            and parts[3] == "images"
+        ):
+
+            reference = unquote(parts[2])
+
+            try:
+                image_id = int(parts[4])
+            except ValueError:
+                image_id = None
+
+            image = (
+                get_complaint_image(reference, image_id)
+                if image_id is not None
+                else None
+            )
+
+            if (
+                image is None
+                or not self.can_view_complaint_image(image)
+            ):
+                # Same response for missing and unauthorized images.
+                self.send_json(
+                    404,
+                    {"error": "Image not found."},
+                )
+                return
+
+            directory = upload_directory().resolve()
+            target = (
+                directory / image["stored_filename"]
+            ).resolve()
+
+            if target.parent != directory or not target.is_file():
+                self.send_json(
+                    404,
+                    {"error": "Image not found."},
+                )
+                return
+
+            try:
+                content = target.read_bytes()
+            except OSError:
+                self.send_json(
+                    404,
+                    {"error": "Image not found."},
+                )
+                return
+
+            mime_type = image["mime_type"]
+            if mime_type not in (
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+            ):
+                mime_type = "application/octet-stream"
+
+            self.send_response(200)
+            self.send_header("Content-Type", mime_type)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Disposition", "inline")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; sandbox",
+            )
+            self.end_headers()
+            self.wfile.write(content)
+            return
+
         # EMPLOYEE DASHBOARD API
-        # ======================================
 
         if path == "/api/employee/complaints":
 
-            try:
-                result = get_employee_data(
-                    EMPLOYEE_SCOPE
-                )
+            operator = self.employee_operator()
 
-                result["employee"] = DEMO_EMPLOYEE
+            if operator is None:
+                return
+
+            employee_name, scope, display_department = operator
+
+            try:
+                result = get_employee_data(scope)
+
+                result["employee"] = {
+                    "name": employee_name,
+                    "department": display_department,
+                }
 
                 self.send_json(
                     200,
@@ -478,9 +951,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
         # EMPLOYEE COMPLAINT HISTORY
-        # ======================================
 
         if (
             len(parts) == 5
@@ -492,12 +963,19 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
             and parts[4] == "updates"
         ):
 
+            operator = self.employee_operator()
+
+            if operator is None:
+                return
+
+            _, scope, _ = operator
+
             try:
                 complaint_id = int(parts[3])
 
                 updates = get_employee_history(
                     complaint_id,
-                    EMPLOYEE_SCOPE,
+                    scope,
                 )
 
                 self.send_json(
@@ -533,9 +1011,38 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
+        # ADMIN OVERVIEW
+
+        if path == "/api/admin/overview":
+
+            user = self.require_role("admin")
+
+            if user is None:
+                return
+
+            try:
+                self.send_json(
+                    200,
+                    get_admin_overview(),
+                )
+
+            except Exception:
+                self.log_error(
+                    "Admin overview error"
+                )
+
+                self.send_json(
+                    500,
+                    {
+                        "error": (
+                            "Could not load admin dashboard."
+                        )
+                    },
+                )
+
+            return
+
         # UNKNOWN API
-        # ======================================
 
         if path.startswith("/api/"):
 
@@ -543,15 +1050,11 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 404,
                 {"error": "API endpoint not found."},
             )
-
             return
 
-        # ======================================
         # STATIC WEBSITE RESOURCES
-        # ======================================
 
         self.path = path
-
         super().do_GET()
 
     # ==========================================
@@ -570,26 +1073,38 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
         }
 
         is_employee_action = (
-            path.startswith("/api/employee/complaints/")
+            path.startswith(
+                "/api/employee/complaints/"
+            )
             and path.endswith("/action")
+        )
+
+        is_admin_decision = (
+            path.startswith(
+                "/api/admin/employees/"
+            )
+            and path.endswith("/decision")
         )
 
         if (
             path not in allowed_paths
             and not is_employee_action
+            and not is_admin_decision
         ):
 
             self.send_json(
                 404,
                 {"error": "Endpoint not found."},
             )
-
             return
 
-        # ======================================
-        # CITIZEN LOGOUT
-        # Does not require a JSON request body.
-        # ======================================
+        # CSRF VALIDATION
+
+        if not self.require_csrf():
+            self.send_csrf_failure()
+            return
+
+        # LOGOUT
 
         if path == "/api/auth/logout":
 
@@ -600,9 +1115,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             self.send_json(
                 200,
-                {
-                    "message": "Logged out successfully."
-                },
+                {"message": "Logged out successfully."},
                 headers=[
                     (
                         "Set-Cookie",
@@ -610,15 +1123,18 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                     ),
                 ],
             )
-
             return
 
-        # ======================================
-        # READ JSON REQUEST
-        # ======================================
+        # READ JSON BODY
 
         try:
-            data = self.read_json()
+            data = self.read_json(
+                max_size=(
+                    MAX_COMPLAINT_REQUEST_SIZE
+                    if path == "/api/complaints"
+                    else MAX_REQUEST_SIZE
+                )
+            )
 
         except ValueError as error:
 
@@ -626,22 +1142,34 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 400,
                 {"error": str(error)},
             )
-
             return
 
-        # ======================================
-        # CITIZEN REGISTRATION
-        # Automatically creates a session.
-        # ======================================
+        # ACCOUNT REGISTRATION
 
         if path == "/api/auth/register":
 
             try:
                 user = register_account(data)
 
-                token = create_session(
-                    user["id"]
-                )
+                old_token = self.get_session_token()
+
+                if old_token:
+                    revoke_session(old_token)
+
+                cookie_headers = []
+
+                if user["account_status"] == "active":
+
+                    token = create_session(
+                        user["id"]
+                    )
+
+                    cookie_headers.append(
+                        (
+                            "Set-Cookie",
+                            self.build_session_cookie(token),
+                        )
+                    )
 
                 self.send_json(
                     201,
@@ -651,16 +1179,10 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                         ),
                         "user": user,
                     },
-                    headers=[
-                        (
-                            "Set-Cookie",
-                            self.build_session_cookie(token),
-                        ),
-                    ],
+                    headers=cookie_headers,
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     400,
                     {"error": str(error)},
@@ -682,18 +1204,26 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
-        # CITIZEN LOGIN
-        # Username and password only.
-        # ======================================
+        # STAFF LOGIN
 
         if path == "/api/auth/login":
 
             try:
                 user = authenticate_user(
-                    data.get("username"),
+                    data.get("username")
+                    or data.get("identifier"),
                     data.get("password"),
+                    ip_address=(
+                        self.client_address[0]
+                        if self.client_address
+                        else ""
+                    ),
                 )
+
+                old_token = self.get_session_token()
+
+                if old_token:
+                    revoke_session(old_token)
 
                 token = create_session(
                     user["id"]
@@ -714,14 +1244,18 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     401,
                     {"error": str(error)},
                 )
 
-            except PermissionError as error:
+            except TooManyAttemptsError as error:
+                self.send_json(
+                    429,
+                    {"error": str(error)},
+                )
 
+            except PermissionError as error:
                 self.send_json(
                     403,
                     {"error": str(error)},
@@ -739,11 +1273,7 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
         # CITIZEN COMPLAINT SUBMISSION
-        # Guest submissions remain supported.
-        # Ownership comes from the session only.
-        # ======================================
 
         if path == "/api/complaints":
 
@@ -752,7 +1282,11 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
                 complaint = submit_complaint(
                     data,
-                    user_id=user["id"] if user else None,
+                    user_id=(
+                        user["id"]
+                        if user
+                        else None
+                    ),
                 )
 
                 self.send_json(
@@ -761,7 +1295,6 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     400,
                     {"error": str(error)},
@@ -779,12 +1312,9 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
 
             return
 
-        # ======================================
-        # EMPLOYEE ACTIONS
-        # Existing prototype behavior preserved.
-        # ======================================
-
         parts = path.strip("/").split("/")
+
+        # EMPLOYEE ACTIONS
 
         if (
             len(parts) == 5
@@ -796,6 +1326,13 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
             and parts[4] == "action"
         ):
 
+            operator = self.employee_operator()
+
+            if operator is None:
+                return
+
+            employee_name, scope, _ = operator
+
             try:
                 complaint_id = int(parts[3])
 
@@ -805,8 +1342,8 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 result = employee_action(
                     complaint_id,
                     action,
-                    DEMO_EMPLOYEE["name"],
-                    EMPLOYEE_SCOPE,
+                    employee_name,
+                    scope,
                     message,
                 )
 
@@ -816,21 +1353,18 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                 )
 
             except ValueError as error:
-
                 self.send_json(
                     400,
                     {"error": str(error)},
                 )
 
             except LookupError as error:
-
                 self.send_json(
                     404,
                     {"error": str(error)},
                 )
 
             except PermissionError as error:
-
                 self.send_json(
                     403,
                     {"error": str(error)},
@@ -846,6 +1380,64 @@ class CivicTrackHandler(SimpleHTTPRequestHandler):
                     {
                         "error": (
                             "Could not process employee action."
+                        )
+                    },
+                )
+
+            return
+
+        # ADMIN EMPLOYEE DECISION
+
+        if (
+            len(parts) == 5
+            and parts[:3] == [
+                "api",
+                "admin",
+                "employees",
+            ]
+            and parts[4] == "decision"
+        ):
+
+            user = self.require_role("admin")
+
+            if user is None:
+                return
+
+            try:
+                employee_id = int(parts[3])
+
+                employee = decide_employee(
+                    employee_id,
+                    data.get("action"),
+                )
+
+                self.send_json(
+                    200,
+                    {"employee": employee},
+                )
+
+            except ValueError as error:
+                self.send_json(
+                    400,
+                    {"error": str(error)},
+                )
+
+            except LookupError as error:
+                self.send_json(
+                    404,
+                    {"error": str(error)},
+                )
+
+            except Exception:
+                self.log_error(
+                    "Admin employee decision error"
+                )
+
+                self.send_json(
+                    500,
+                    {
+                        "error": (
+                            "Could not process the decision."
                         )
                     },
                 )
@@ -886,12 +1478,13 @@ def main():
     print(f"Database: {DATABASE_PATH}")
 
     print()
-    print("Citizen authentication:")
-    print("  1. Register with username and password")
-    print("  2. Automatic login after registration")
-    print("  3. Login with username and password")
-    print("  4. Session-based authentication")
-    print("  5. Logout and session revocation")
+    print(
+        "Staff authentication "
+        "(direct URL /login, not linked publicly):"
+    )
+    print("  1. Login with username and password")
+    print("  2. Session-based authentication")
+    print("  3. Logout and session revocation")
 
     print()
     print("Citizen complaint ownership:")
@@ -909,7 +1502,7 @@ def main():
     print("  6. View complaint history")
 
     print()
-    print("Employee access: No login required")
+    print("Employee access: Login required (employee or admin)")
     print("Server scope: Local development only")
     print()
     print("Press Ctrl+C to stop.")

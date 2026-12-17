@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title desc">
+  <title id="title">Water supply illustration</title>
+  <desc id="desc">A stylized water pipeline with a valve and falling droplets.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1428"/><stop offset="1" stop-color="#050914"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00f5ff"/><stop offset="1" stop-color="#2979ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="18" fill="url(#bg)"/>
+  <g stroke="#18304d" opacity=".6"><path d="M0 50h320M0 100h320M0 150h320"/><path d="M80 0v200M160 0v200M240 0v200"/></g>
+  <path d="M28 96h190" stroke="#163a52" stroke-width="26" stroke-linecap="round"/>
+  <path d="M28 96h190" stroke="#3b93b8" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="128" cy="96" r="27" fill="#0a1728" stroke="url(#water)" stroke-width="5"/>
+  <path d="M128 69v54M101 96h54" stroke="#00f5ff" stroke-width="4"/>
+  <path d="M218 96h48" stroke="#163a52" stroke-width="20" stroke-linecap="round"/>
+  <path d="M218 96h48" stroke="#3b93b8" stroke-width="8" stroke-linecap="round"/>
+  <g fill="url(#water)">
+    <path d="M244 128c0 13-11 23-11 23s-11-10-11-23a11 11 0 0122 0z"/>
+    <path d="M268 148c0 9-8 16-8 16s-8-7-8-16a8 8 0 0116 0z" opacity=".7"/>
+    <path d="M224 166c0 6-5 11-5 11s-5-5-5-11a5 5 0 0110 0z" opacity=".45"/>
+  </g>
+  <circle cx="128" cy="96" r="44" fill="none" stroke="#00f5ff" stroke-dasharray="4 6" opacity=".4"/>
+  <rect x="12" y="12" width="296" height="176" rx="14" fill="none" stroke="#2979ff" stroke-width="1.5" opacity=".5"/>
+</svg>

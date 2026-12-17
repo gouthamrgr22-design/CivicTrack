@@ -15,10 +15,19 @@
     <link rel="stylesheet" href="/static/css/language.css">
     <link rel="stylesheet" href="/static/css/motion.css">
     <link rel="stylesheet" href="/static/css/v4-theme.css">
+    <link rel="stylesheet" href="/static/css/evidence.css">
+
+    <!-- Leaflet 1.9.4 vendored locally; see report.html note. -->
+    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="/static/css/v4-map.css">
 
     <script src="/static/js/i18n.js" defer></script>
+    <script src="/static/js/evidence.js" defer></script>
+    <script src="/static/js/complaint-filters.js" defer></script>
     <script src="/static/js/complaints.js" defer></script>
     <script src="/static/js/motion.js" defer></script>
+    <script src="/static/vendor/leaflet/leaflet.js" defer></script>
+    <script src="/static/js/v4-map.js" defer></script>
 
     <style>
         .complaints-toolbar {
@@ -150,6 +159,71 @@
             margin-bottom: 15px;
         }
 
+        .complaint-activity {
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px dashed #2b3d5c;
+        }
+
+        .activity-title {
+            margin: 0 0 12px;
+            color: #9fb6e0;
+            font-size: 0.92rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .activity-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .activity-event {
+            padding: 12px 14px 12px 18px;
+            border-left: 2px solid #3d5f8f;
+            border-radius: 0 10px 10px 0;
+            background: #0a1120;
+        }
+
+        .activity-event-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px 14px;
+        }
+
+        .activity-action {
+            color: #8edbff;
+            font-size: 0.78rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        .activity-time {
+            color: #7f93b3;
+            font-size: 0.75rem;
+        }
+
+        .activity-message {
+            margin: 8px 0 6px;
+            color: #c4d2e8;
+            line-height: 1.6;
+        }
+
+        .activity-actor {
+            color: #8fa6d1;
+            font-size: 0.78rem;
+        }
+
+        .activity-state {
+            margin: 0;
+            color: #9aabc8;
+        }
+
+        .activity-state.error {
+            color: #ff9aa6;
+        }
+
         @media (max-width: 600px) {
             .complaint-card {
                 padding: 16px;
@@ -174,7 +248,7 @@
         <a href="/templates/dashboard.html">Dashboard</a>
         <a href="/templates/report.html">Report Issue</a>
         <a href="/templates/complaints.html">Complaints</a>
-        <a href="/employee">Employee Portal</a>
+        <a href="/my-complaints">My Complaints</a>
     </nav>
 
     <div class="language-control">
@@ -220,6 +294,18 @@
                 <option value="Rejected">Rejected</option>
             </select>
 
+            <select id="department-filter" aria-label="Filter by department">
+                <option value="all">All departments</option>
+            </select>
+
+            <select id="category-filter" aria-label="Filter by category">
+                <option value="all">All categories</option>
+            </select>
+
+            <button type="button" id="fit-map-bounds" class="primary-button">
+                Fit map to markers
+            </button>
+
             <button type="button" id="refresh-complaints" class="primary-button">
                 Refresh
             </button>
@@ -228,6 +314,21 @@
         <p id="complaints-count" class="complaints-count" aria-live="polite">
             Loading complaints...
         </p>
+
+        <section class="panel section" aria-label="Complaint locations map" style="margin-bottom: 30px;">
+            <div
+                id="complaints-map"
+                role="application"
+                aria-label="Map of reported complaint locations"
+            >
+                <div class="map-loading-note">
+                    Loading map… Complaints remain available in the list below.
+                </div>
+            </div>
+            <p id="complaints-map-status" class="complaints-map-status" role="status">
+                Loading complaint locations...
+            </p>
+        </section>
 
         <div id="complaint-list" class="complaint-list" aria-live="polite">
             <div class="panel complaints-empty">Loading community records...</div>

@@ -55,6 +55,15 @@ function showMessage(message, type = "") {
 
 
 async function apiRequest(url, options = {}) {
+    let extraHeaders = {};
+    if (options.method && options.method !== "GET") {
+        if (!window.CivicTrackCSRF) {
+            throw new Error(
+                "Security protection failed to load. Please reload the page."
+            );
+        }
+        extraHeaders = await window.CivicTrackCSRF.csrfHeaders();
+    }
     const response = await fetch(url, {
         ...options,
         credentials: "same-origin",
@@ -63,6 +72,7 @@ async function apiRequest(url, options = {}) {
             ...(options.body ? {
                 "Content-Type": "application/json"
             } : {}),
+            ...extraHeaders,
             ...options.headers
         }
     });
@@ -103,7 +113,7 @@ async function loadAdminIdentity() {
     document.querySelector("#account-admin-name").textContent = name;
 
     document.querySelector("#account-admin-email").textContent =
-        adminUser.email || "Email unavailable";
+        adminUser.username ? `@${adminUser.username}` : "Administrator account";
 }
 
 
@@ -277,7 +287,7 @@ function renderComplaints() {
     if (!complaints.length) {
         complaintTable.innerHTML = `
             <tr>
-                <td colspan="6" class="table-empty">
+                <td colspan="7" class="table-empty">
                     No complaints found.
                 </td>
             </tr>
@@ -287,6 +297,9 @@ function renderComplaints() {
 
     complaintTable.innerHTML = complaints.map(complaint => {
         const status = complaint.review_status || complaint.status;
+        const evidence = window.CivicTrackEvidence
+            ? window.CivicTrackEvidence.galleryHTML(complaint)
+            : "";
 
         return `
             <tr>
@@ -313,6 +326,10 @@ function renderComplaints() {
                     <span class="table-status ${getComplaintStatusClass(status)}">
                         ${escapeHTML(status)}
                     </span>
+                </td>
+
+                <td>
+                    ${evidence || '<span class="table-secondary">No photos</span>'}
                 </td>
 
                 <td>${formatDate(complaint.created_at)}</td>
@@ -403,7 +420,7 @@ async function initializeDashboard() {
             error.message.includes("401") ||
             error.message.includes("session")
         ) {
-            window.location.href = "/templates/login.html";
+            window.location.href = "/login";
             return;
         }
 
@@ -447,7 +464,7 @@ document.querySelector("#admin-logout").addEventListener(
                 { method: "POST" }
             );
         } finally {
-            window.location.href = "/templates/login.html";
+            window.location.href = "/login";
         }
     }
 );

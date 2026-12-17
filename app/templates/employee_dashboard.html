@@ -11,7 +11,10 @@
 
     <link rel="stylesheet" href="/static/css/dark-theme.css">
     <link rel="stylesheet" href="/static/css/employee.css">
+    <link rel="stylesheet" href="/static/css/evidence.css">
 
+    <script src="/static/js/csrf.js" defer></script>
+    <script src="/static/js/evidence.js" defer></script>
     <script src="/static/js/employee.js" defer></script>
 </head>
 
@@ -30,12 +33,23 @@
     <div class="employee-profile">
         <span class="profile-avatar">E</span>
         <span>
-            <strong id="employee-name">Demo Employee</strong>
-            <small id="employee-department">Water Supply</small>
+            <strong id="employee-name">CivicTrack Staff</strong>
+            <small id="employee-department">All Departments</small>
         </span>
     </div>
 
 </header>
+
+
+<section id="shared-mode-notice" class="shared-mode-notice" hidden>
+    <div>
+        <strong>Shared local employee mode</strong>
+        <p id="shared-mode-text"></p>
+    </div>
+    <button type="button" id="workspace-signout">
+        Sign out of citizen account
+    </button>
+</section>
 
 
 <main class="employee-container">
@@ -46,8 +60,11 @@
             <span class="eyebrow">EMPLOYEE WORKSPACE</span>
             <h1>Complaint Management</h1>
             <p>
-                Review incoming civic issues, take responsibility
-                and track your work.
+                Review incoming civic issues, inspect evidence,
+                take responsibility and track your work.
+            </p>
+            <p id="workspace-mode-note" class="workspace-mode-note">
+                Shared local operator · CivicTrack Staff · All Departments
             </p>
         </div>
 

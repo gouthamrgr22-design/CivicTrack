@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#080f1d">
+    <meta name="description" content="Create a CivicTrack citizen account with a username and password.">
+    <title>Citizen Registration | CivicTrack</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/auth.css">
+    <script src="/static/js/csrf.js" defer></script>
+    <script src="/static/js/register.js" defer></script>
+</head>
+<body class="auth-page">
+    <header class="auth-header">
+        <a href="/" class="brand">
+            <span class="brand-icon">C</span>
+            <span class="brand-text">CivicTrack<small>PUBLIC SERVICE PORTAL</small></span>
+        </a>
+        <div class="header-right">
+            <span class="system-status"><span class="status-dot"></span> CITIZEN ACCESS</span>
+            <a href="/login" class="back-home">Already registered? Sign in →</a>
+        </div>
+    </header>
+
+    <main class="auth-layout">
+        <section class="auth-visual" aria-hidden="true">
+            <div class="visual-content">
+                <span class="eyebrow">JOIN CIVICTRACK</span>
+                <h1>Report.<br><span>Track. Improve.</span></h1>
+                <p class="visual-description">
+                    Create a citizen account to keep your complaints,
+                    evidence photos and activity history in one private
+                    dashboard. No email address or verification link is
+                    required.
+                </p>
+            </div>
+            <div class="visual-footer">BUILDING BETTER COMMUNITIES TOGETHER</div>
+        </section>
+
+        <section class="auth-panel">
+            <div class="auth-card">
+                <div class="auth-card-heading">
+                    <h2 id="auth-heading">Create a citizen account.</h2>
+                    <p id="auth-subheading">
+                        Just your name, a username and a password.
+                    </p>
+                </div>
+
+                <form id="register-form" novalidate>
+                    <div class="auth-field">
+                        <label for="full-name">Full name</label>
+                        <input id="full-name" name="full_name" type="text"
+                               autocomplete="name" placeholder="Your full name"
+                               maxlength="100" required
+                               aria-describedby="full-name-error">
+                        <p id="full-name-error" class="field-error" aria-live="polite"></p>
+                    </div>
+
+                    <div class="auth-field">
+                        <label for="register-username">Username</label>
+                        <input id="register-username" name="username" type="text"
+                               autocomplete="username" placeholder="Choose a username"
+                               maxlength="30" required
+                               aria-describedby="username-hint username-error">
+                        <p id="username-hint" class="field-hint">
+                            3–30 characters: letters, numbers, dots, underscores or hyphens.
+                        </p>
+                        <p id="username-error" class="field-error" aria-live="polite"></p>
+                    </div>
+
+                    <div class="auth-field">
+                        <div class="field-heading">
+                            <label for="register-password">Password</label>
+                        </div>
+                        <div class="password-wrapper">
+                            <input id="register-password" name="password" type="password"
+                                   autocomplete="new-password" required
+                                   aria-describedby="password-hint password-error">
+                            <button type="button" class="toggle-password"
+                                    data-target="register-password"
+                                    aria-label="Show password" aria-pressed="false">SHOW</button>
+                        </div>
+                        <p id="password-hint" class="field-hint">
+                            At least 12 characters, including a letter and a number.
+                        </p>
+                        <p id="password-error" class="field-error" aria-live="polite"></p>
+                    </div>
+
+                    <p id="register-message" class="auth-message" role="alert" aria-live="assertive"></p>
+
+                    <button id="register-submit" class="auth-submit" type="submit">
+                        <span id="register-submit-text">Create Account</span>
+                        <span class="submit-arrow">→</span>
+                    </button>
+                </form>
+
+                <p class="auth-switch">
+                    Already have an account?
+                    <a href="/login">Sign in</a>
+                </p>
+
+                <a href="/" class="public-link">Continue without an account — public tracking →</a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

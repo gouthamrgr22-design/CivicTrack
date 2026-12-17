@@ -1,0 +1,7 @@
+# Password hashing (Argon2id). Legacy scrypt hashes remain verifiable
+# via the Python standard library if this package is unavailable.
+argon2-cffi>=23.2.0
+
+# Complaint evidence image validation/re-encoding (content checks,
+# metadata/EXIF stripping).
+Pillow>=10.0.0

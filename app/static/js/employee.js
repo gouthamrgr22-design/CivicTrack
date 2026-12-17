@@ -12,6 +12,10 @@ let employee = {};
 const complaintList = document.querySelector("#complaint-list");
 const complaintFilter = document.querySelector("#complaint-filter");
 const messageBox = document.querySelector("#dashboard-message");
+const sharedModeNotice = document.querySelector("#shared-mode-notice");
+const sharedModeText = document.querySelector("#shared-mode-text");
+const workspaceSignout = document.querySelector("#workspace-signout");
+const workspaceModeNote = document.querySelector("#workspace-mode-note");
 
 
 function effectiveStatus(complaint) {
@@ -157,6 +161,15 @@ function createComplaintCard(complaint) {
 
     card.appendChild(meta);
 
+    if (window.CivicTrackEvidence) {
+        const evidence = makeElement("div", "evidence-slot");
+        evidence.innerHTML =
+            window.CivicTrackEvidence.galleryHTML(complaint, true);
+        if (evidence.innerHTML) {
+            card.appendChild(evidence);
+        }
+    }
+
 
     const actions = makeElement("div", "complaint-actions");
 
@@ -193,7 +206,10 @@ function createComplaintCard(complaint) {
 
     } else if (
         complaint.status === "In Progress" &&
-        complaint.assigned_employee === employee.name
+        (
+            complaint.assigned_employee === employee.name ||
+            employee.department === "All Departments"
+        )
     ) {
 
         actions.append(
@@ -271,13 +287,17 @@ async function loadDashboard() {
     try {
 
         const response = await fetch(API, {
-            cache: "no-store"
+            cache: "no-store",
+            credentials: "same-origin"
         });
 
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || "Dashboard request failed.");
+            throw new Error(
+                data.error ||
+                `Dashboard request failed (HTTP ${response.status}).`
+            );
         }
 
         complaints = data.complaints;
@@ -294,7 +314,9 @@ async function loadDashboard() {
         renderComplaints();
 
         messageBox.textContent =
-            `${complaints.length} complaints found for your department.`;
+            employee.department === "All Departments"
+                ? `${complaints.length} complaints found across all departments.`
+                : `${complaints.length} complaints found for your department.`;
 
     } catch (error) {
 
@@ -316,15 +338,21 @@ async function loadDashboard() {
 
 async function performAction(id, action, message = "") {
 
+    if (!window.CivicTrackCSRF) {
+        throw new Error(
+            "Security protection failed to load. Please reload the page."
+        );
+    }
+    const headers = await window.CivicTrackCSRF.csrfHeaders({
+        "Content-Type": "application/json"
+    });
+
     const response = await fetch(
         `${API}/${id}/action`,
         {
             method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
+            credentials: "same-origin",
+            headers,
             body: JSON.stringify({
                 action,
                 message
@@ -346,7 +374,7 @@ async function showHistory(id, card) {
 
     const response = await fetch(
         `${API}/${id}/updates`,
-        { cache: "no-store" }
+        { cache: "no-store", credentials: "same-origin" }
     );
 
     const result = await response.json();
@@ -515,6 +543,86 @@ document.querySelector("#refresh-button").addEventListener(
 );
 
 
-loadDashboard();
+async function initializeWorkspace() {
+
+    let user = null;
+
+    try {
+        const response = await fetch("/api/auth/me", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            user = data.user || null;
+        }
+    } catch (error) {
+        console.error("Could not check the current session:", error);
+    }
+
+    if (user && user.role === "citizen") {
+        sharedModeNotice.hidden = false;
+        sharedModeText.textContent =
+            `You are signed in as ${user.full_name} (@${user.username}). ` +
+            "Sign out before using the shared employee workspace.";
+        workspaceModeNote.textContent =
+            `Citizen session active · ${user.full_name} · shared employee mode locked`;
+        messageBox.textContent =
+            "Sign out of your citizen account to use the shared employee workspace.";
+        complaintList.replaceChildren(
+            makeElement(
+                "div",
+                "empty-state",
+                "Shared employee workspace is locked while a citizen account is signed in."
+            )
+        );
+        return;
+    }
+
+    if (user) {
+        workspaceModeNote.textContent =
+            `${user.role === "admin" ? "Administrator" : "Employee"} session · ` +
+            `${user.full_name}` +
+            (user.department
+                ? ` · ${user.department}`
+                : " · All Departments");
+    } else {
+        workspaceModeNote.textContent =
+            "Shared local operator · CivicTrack Staff · All Departments · local-only";
+    }
+
+    await loadDashboard();
+}
+
+
+workspaceSignout.addEventListener("click", async () => {
+
+    workspaceSignout.disabled = true;
+
+    try {
+        if (!window.CivicTrackCSRF) {
+            throw new Error("Security protection failed to load.");
+        }
+
+        const headers = await window.CivicTrackCSRF.csrfHeaders();
+
+        await fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "same-origin",
+            headers,
+        });
+
+    } catch (error) {
+        messageBox.textContent = error.message;
+        workspaceSignout.disabled = false;
+        return;
+    }
+
+    window.location.reload();
+});
+
+
+initializeWorkspace();
 
 

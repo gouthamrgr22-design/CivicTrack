@@ -499,3 +499,56 @@ body {
     }
 }
 
+/* Shared local operator notice */
+
+.workspace-mode-note {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 7px 10px;
+    border: 1px solid #2b405f;
+    border-radius: 8px;
+    background: #0a1424;
+    color: #9fb6e0;
+    font-size: 0.78rem;
+}
+
+.shared-mode-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 18px auto 0;
+    padding: 16px 18px;
+    width: min(1180px, 92%);
+    border: 1px solid #6b4d22;
+    border-radius: 12px;
+    background: #241a0d;
+    color: #ffe0a8;
+}
+
+.shared-mode-notice[hidden] {
+    display: none;
+}
+
+.shared-mode-notice strong {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.shared-mode-notice p {
+    margin: 0;
+    color: #d8c39d;
+    font-size: 0.86rem;
+}
+
+.shared-mode-notice button {
+    padding: 10px 14px;
+    border: 1px solid #8a6429;
+    border-radius: 8px;
+    background: #3a2912;
+    color: #ffe0a8;
+    font: inherit;
+    cursor: pointer;
+}
+

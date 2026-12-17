@@ -38,8 +38,7 @@
             <a href="/templates/dashboard.html" data-i18n="navigation.dashboard">Dashboard</a>
             <a href="/templates/report.html" data-i18n="navigation.report">Report Issue</a>
             <a href="/templates/complaints.html" data-i18n="navigation.complaints">Complaints</a>
-            <a href="/employee">Employee Portal</a>
-            <a href="/templates/login.html" data-i18n="navigation.login">Login</a>
+            <a href="/my-complaints">My Complaints</a>
         </nav>
 
         <div class="language-control">
@@ -123,11 +122,19 @@
 
             </div>
 
-            <div class="hero-visual" aria-hidden="true">
+            <div class="hero-visual">
 
                 <div class="visual-circle">
                     <span>⌂</span>
                 </div>
+
+                <img
+                    class="civic-hero-image"
+                    src="/static/img/civic-hero.svg"
+                    alt="Illustration of civic infrastructure: a city street with road repair, a water pipeline, a streetlight and public-service workers."
+                    width="640"
+                    height="480"
+                >
 
                 <div class="visual-label">
                     <span data-i18n="hero.visualLabel">COMMUNITY FIRST</span>
@@ -179,25 +186,75 @@
 
             </div>
 
-            <div class="statistics" style="margin-top: 17px;">
+        </section>
 
-                <article class="stat-card">
-                    <div class="stat-top">
-                        <span>Employee Dashboard</span>
-                        <span class="stat-icon blue" aria-hidden="true">⚙</span>
-                    </div>
-                    <p class="muted">Review incoming complaints, approve or reject, and post progress updates.</p>
-                    <a href="/employee" class="nav-button">Employee Portal →</a>
-                </article>
+        <section class="section civic-services-section">
 
-                <article class="stat-card">
-                    <div class="stat-top">
-                        <span data-i18n="navigation.login">Login</span>
-                        <span class="stat-icon orange" aria-hidden="true">⚿</span>
-                    </div>
-                    <p class="muted">Sign in or register as a citizen or municipal employee.</p>
-                    <a href="/templates/login.html" class="nav-button">Go to Login →</a>
-                </article>
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">PUBLIC INFRASTRUCTURE</span>
+                    <h2>Civic services, connected</h2>
+                </div>
+                <span class="demo-label">ORIGINAL CIVIC ILLUSTRATIONS</span>
+            </div>
+
+            <div class="civic-service-grid">
+
+                <figure class="civic-service-card">
+                    <img
+                        src="/static/img/service-road.svg"
+                        alt="Illustration of road maintenance with a repaired pothole, traffic cone and tools."
+                        loading="lazy"
+                        width="320"
+                        height="200"
+                    >
+                    <figcaption>
+                        <strong>Roads &amp; Public Works</strong>
+                        <span>Potholes, signage and street repairs.</span>
+                    </figcaption>
+                </figure>
+
+                <figure class="civic-service-card">
+                    <img
+                        src="/static/img/service-water.svg"
+                        alt="Illustration of a water pipeline with a valve and water droplets."
+                        loading="lazy"
+                        width="320"
+                        height="200"
+                    >
+                    <figcaption>
+                        <strong>Water Supply</strong>
+                        <span>Leak reporting, pipelines and valves.</span>
+                    </figcaption>
+                </figure>
+
+                <figure class="civic-service-card">
+                    <img
+                        src="/static/img/service-sanitation.svg"
+                        alt="Illustration of waste collection bins with recycling arrows."
+                        loading="lazy"
+                        width="320"
+                        height="200"
+                    >
+                    <figcaption>
+                        <strong>Sanitation</strong>
+                        <span>Waste collection and cleaner neighbourhoods.</span>
+                    </figcaption>
+                </figure>
+
+                <figure class="civic-service-card">
+                    <img
+                        src="/static/img/service-light.svg"
+                        alt="Illustration of a streetlight glowing over a dark city path."
+                        loading="lazy"
+                        width="320"
+                        height="200"
+                    >
+                    <figcaption>
+                        <strong>Public Lighting</strong>
+                        <span>Streetlights and safer public spaces.</span>
+                    </figcaption>
+                </figure>
 
             </div>
 

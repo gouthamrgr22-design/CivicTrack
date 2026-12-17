@@ -16,25 +16,20 @@
     <link rel="stylesheet" href="/static/css/language.css">
     <link rel="stylesheet" href="/static/css/motion.css">
     <link rel="stylesheet" href="/static/css/v4-theme.css">
+    <link rel="stylesheet" href="/static/css/evidence.css">
 
-    <link
-        rel="stylesheet"
-        href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-        crossorigin=""
-    >
+    <!-- Leaflet 1.9.4 vendored locally (app/static/vendor/leaflet/,
+         verified against the previous CDN SRI hashes) so the map
+         library does not depend on a third-party CDN. -->
+    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="/static/css/v4-map.css">
 
     <script src="/static/js/i18n.js" defer></script>
+    <script src="/static/js/csrf.js" defer></script>
     <script src="/static/js/app.js" defer></script>
     <script src="/static/js/motion.js" defer></script>
 
-    <script
-        src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-        crossorigin=""
-        defer
-    ></script>
+    <script src="/static/vendor/leaflet/leaflet.js" defer></script>
     <script src="/static/js/v4-map.js" defer></script>
 </head>
 
@@ -55,8 +50,7 @@
             <a href="/templates/dashboard.html" data-i18n="navigation.dashboard">Dashboard</a>
             <a href="/templates/report.html" data-i18n="navigation.report">Report Issue</a>
             <a href="/templates/complaints.html" data-i18n="navigation.complaints">Complaints</a>
-            <a href="/employee">Employee Portal</a>
-            <a href="/templates/login.html" data-i18n="navigation.login">Login</a>
+            <a href="/my-complaints">My Complaints</a>
         </nav>
 
         <div class="language-control">
@@ -170,7 +164,11 @@
                             id="complaint-location-map"
                             role="application"
                             aria-label="Select the location of the civic problem"
-                        ></div>
+                        >
+                            <div class="map-loading-note">
+                                Loading map… If the map cannot load, you can type the location below.
+                            </div>
+                        </div>
 
                         <p
                             id="map-selection-status"
@@ -212,6 +210,40 @@
                         ></textarea>
                     </div>
 
+                    <div class="form-group photo-upload-group">
+                        <label for="complaint-photos">
+                            Upload Complaint Photos
+                            <span class="muted">(optional)</span>
+                        </label>
+
+                        <p class="photo-upload-help">
+                            Add up to 5 images as evidence.
+                            Supported: JPEG, PNG and WebP ·
+                            Maximum 5 MB per image.
+                        </p>
+
+                        <input
+                            type="file"
+                            id="complaint-photos"
+                            class="photo-input"
+                            accept="image/jpeg,image/png,image/webp"
+                            multiple
+                        >
+
+                        <p
+                            id="photo-selection-message"
+                            class="photo-selection-message"
+                            role="status"
+                            aria-live="polite"
+                        ></p>
+
+                        <div
+                            id="photo-preview"
+                            class="photo-preview"
+                            aria-label="Selected complaint photos"
+                        ></div>
+                    </div>
+
                     <button type="submit" class="submit-button">
                         <span data-i18n="report.submit">Submit Complaint</span>
                         <span aria-hidden="true">→</span>
@@ -241,6 +273,15 @@
                 <p class="muted" data-i18n="process.description">
                     Making civic participation simple and transparent.
                 </p>
+
+                <img
+                    class="report-civic-image"
+                    src="/static/img/civic-hero.svg"
+                    alt="Illustration of civic infrastructure and public-service workers maintaining a city street."
+                    loading="lazy"
+                    width="640"
+                    height="480"
+                >
 
                 <div class="process-step">
                     <span class="step-number">01</span>
@@ -276,9 +317,7 @@
                     <strong data-i18n="process.noticeTitle">Platform Information</strong>
                     <p>
                         CivicTrack uses a SQLite database to store
-                        complaint information. Account registration,
-                        authentication and employee approval follow
-                        the platform's configured access rules.
+                        complaint information.
                     </p>
                 </div>
 

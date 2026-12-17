@@ -1,0 +1,89 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#080f1d">
+    <meta name="description" content="Sign in to CivicTrack with your username and password.">
+    <title>Sign In | CivicTrack</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/dark-theme.css">
+    <link rel="stylesheet" href="/static/css/auth.css">
+    <script src="/static/js/csrf.js" defer></script>
+    <script src="/static/js/auth.js" defer></script>
+</head>
+<body class="auth-page">
+    <header class="auth-header">
+        <a href="/" class="brand">
+            <span class="brand-icon">C</span>
+            <span class="brand-text">CivicTrack<small>PUBLIC SERVICE PORTAL</small></span>
+        </a>
+        <div class="header-right">
+            <span class="system-status"><span class="status-dot"></span> SECURE SIGN IN</span>
+            <a href="/" class="back-home">← Back to homepage</a>
+        </div>
+    </header>
+
+    <main class="auth-layout">
+        <section class="auth-visual" aria-hidden="true">
+            <div class="visual-content">
+                <span class="eyebrow">CIVIC ACCESS</span>
+                <h1>Your city.<br><span>Your voice.</span></h1>
+                <p class="visual-description">
+                    Citizens, municipal employees and administrators
+                    sign in here with a username and password. Public
+                    complaint reporting and tracking by reference need
+                    no account.
+                </p>
+            </div>
+            <div class="visual-footer">BUILDING BETTER COMMUNITIES TOGETHER</div>
+        </section>
+
+        <section class="auth-panel">
+            <div class="auth-card">
+                <div class="auth-card-heading">
+                    <h2 id="auth-heading">Sign in to CivicTrack.</h2>
+                    <p id="auth-subheading">Citizens, employees and administrators: use your username and password.</p>
+                </div>
+
+                <form id="auth-form" novalidate>
+                    <div class="auth-field">
+                        <label for="login-username" id="identity-label">Username</label>
+                        <input id="login-username" name="login_username" type="text"
+                               autocomplete="username" placeholder="Enter your username" required>
+                    </div>
+
+                    <div class="auth-field">
+                        <div class="field-heading">
+                            <label for="password">Password</label>
+                        </div>
+                        <div class="password-wrapper">
+                            <input id="password" name="password" type="password"
+                                   autocomplete="current-password" required>
+                            <button type="button" class="toggle-password" data-target="password"
+                                    aria-label="Show password" aria-pressed="false">SHOW</button>
+                        </div>
+                    </div>
+
+                    <p id="auth-message" class="auth-message" role="alert" aria-live="assertive"></p>
+
+                    <button id="auth-submit" class="auth-submit" type="submit">
+                        <span id="submit-text">Sign In</span><span class="submit-arrow">→</span>
+                    </button>
+                </form>
+
+                <p class="auth-demo-note">
+                    <span class="demo-indicator"></span>
+                    <span>Citizens open their complaint dashboard; employees and administrators open their workspaces.</span>
+                </p>
+                <p class="auth-switch">
+                    New to CivicTrack?
+                    <a href="/register">Create a citizen account</a>
+                </p>
+                <a href="/" class="public-link">Continue without an account — public tracking →</a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

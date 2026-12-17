@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-labelledby="title desc">
+  <title id="title">Civic infrastructure illustration</title>
+  <desc id="desc">A dark city street with road repair, a water pipeline, a streetlight, trees and civic workers.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1428"/>
+      <stop offset="1" stop-color="#050914"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17233a"/>
+      <stop offset="1" stop-color="#0a1120"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00f5ff"/>
+      <stop offset="1" stop-color="#2979ff"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#e879f9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="480" rx="28" fill="url(#sky)"/>
+  <g stroke="#18304d" stroke-width="1" opacity=".55">
+    <path d="M0 80h640M0 160h640M0 240h640M0 320h640M0 400h640"/>
+    <path d="M80 0v480M160 0v480M240 0v480M320 0v480M400 0v480M480 0v480M560 0v480"/>
+  </g>
+
+  <g fill="#0b1a2e" stroke="#1e4266">
+    <rect x="50" y="178" width="72" height="132" rx="4"/>
+    <rect x="136" y="138" width="92" height="172" rx="4"/>
+    <rect x="242" y="192" width="64" height="118" rx="4"/>
+    <rect x="450" y="150" width="78" height="160" rx="4"/>
+    <rect x="542" y="185" width="58" height="125" rx="4"/>
+  </g>
+  <g fill="#00f5ff" opacity=".55">
+    <rect x="65" y="196" width="9" height="9"/><rect x="86" y="196" width="9" height="9"/>
+    <rect x="65" y="218" width="9" height="9"/><rect x="86" y="240" width="9" height="9"/>
+    <rect x="154" y="160" width="10" height="10"/><rect x="180" y="160" width="10" height="10"/>
+    <rect x="154" y="184" width="10" height="10"/><rect x="204" y="208" width="10" height="10"/>
+    <rect x="466" y="174" width="9" height="9"/><rect x="490" y="174" width="9" height="9"/>
+    <rect x="466" y="198" width="9" height="9"/><rect x="554" y="204" width="9" height="9"/>
+  </g>
+
+  <g>
+    <rect x="0" y="304" width="640" height="176" fill="url(#road)"/>
+    <path d="M0 342h640" stroke="#24395a" stroke-width="2"/>
+    <path d="M0 430h640" stroke="#24395a" stroke-width="2"/>
+    <g fill="#d9e6ff" opacity=".65">
+      <rect x="60" y="382" width="70" height="4" rx="2"/>
+      <rect x="180" y="382" width="70" height="4" rx="2"/>
+      <rect x="300" y="382" width="70" height="4" rx="2"/>
+      <rect x="420" y="382" width="70" height="4" rx="2"/>
+      <rect x="540" y="382" width="70" height="4" rx="2"/>
+    </g>
+    <ellipse cx="380" cy="410" rx="52" ry="17" fill="#03060d"/>
+    <ellipse cx="380" cy="406" rx="42" ry="12" fill="#091525" stroke="#2e5478"/>
+    <g fill="#ff9635">
+      <path d="M250 430l12-34h10l12 34z" opacity=".85"/>
+      <rect x="254" y="405" width="24" height="5" rx="2" fill="#ffd166"/>
+    </g>
+  </g>
+
+  <g>
+    <path d="M36 320h160" stroke="#163a52" stroke-width="16" stroke-linecap="round"/>
+    <path d="M36 320h160" stroke="#3b93b8" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="112" cy="320" r="17" fill="#0a1728" stroke="url(#cyan)" stroke-width="4"/>
+    <path d="M112 303v34M95 320h34" stroke="#00f5ff" stroke-width="3"/>
+    <path d="M196 320c18 8 20 24 8 36" fill="none" stroke="#00f5ff" stroke-width="3" stroke-dasharray="5 5" opacity=".8"/>
+    <g fill="#00f5ff">
+      <path d="M208 370c0 8-7 14-7 14s-7-6-7-14a7 7 0 0114 0z" opacity=".9"/>
+      <path d="M228 390c0 6-5 10-5 10s-5-4-5-10a5 5 0 0110 0z" opacity=".55"/>
+    </g>
+  </g>
+
+  <g>
+    <path d="M510 318V196" stroke="#24476b" stroke-width="10"/>
+    <path d="M510 196h52" stroke="#24476b" stroke-width="8" stroke-linecap="round"/>
+    <rect x="548" y="192" width="28" height="10" rx="5" fill="#55e6ff"/>
+    <path d="M562 204l20 22h-40z" fill="#00f5ff" opacity=".16"/>
+    <circle cx="562" cy="202" r="25" fill="#00f5ff" opacity=".08"/>
+    <circle cx="562" cy="202" r="9" fill="#b8fbff"/>
+  </g>
+
+  <g>
+    <path d="M78 430v-62" stroke="#4b3324" stroke-width="8"/>
+    <circle cx="78" cy="348" r="34" fill="#0e3a34" stroke="#39ff88" stroke-width="2" opacity=".85"/>
+    <circle cx="58" cy="362" r="22" fill="#0d302c" stroke="#39ff88" opacity=".5"/>
+    <path d="M590 430v-54" stroke="#4b3324" stroke-width="7"/>
+    <circle cx="590" cy="356" r="28" fill="#173347" stroke="#8edbff" stroke-width="2" opacity=".7"/>
+  </g>
+
+  <g fill="#d9e6ff">
+    <circle cx="300" cy="330" r="10"/>
+    <rect x="291" y="342" width="18" height="34" rx="7"/>
+    <path d="M291 374l-9 30h8l8-24 8 24h8l-9-30z" opacity=".85"/>
+    <rect x="308" y="346" width="30" height="4" rx="2" transform="rotate(-18 308 346)"/>
+  </g>
+  <g fill="#ffd166">
+    <path d="M312 322a12 12 0 0124 0v8h-24z"/>
+    <rect x="308" y="329" width="32" height="4" rx="2"/>
+  </g>
+
+  <g fill="#8b5cf6" opacity=".75">
+    <circle cx="430" cy="330" r="9"/>
+    <rect x="422" y="341" width="16" height="30" rx="6"/>
+    <path d="M422 371l-7 26h7l7-20 7 20h7l-7-26z" opacity=".8"/>
+  </g>
+  <g fill="#e879f9" opacity=".65">
+    <circle cx="468" cy="342" r="8"/>
+    <rect x="461" y="352" width="14" height="26" rx="5"/>
+    <path d="M461 378l-6 23h6l6-18 6 18h6l-6-23z" opacity=".8"/>
+  </g>
+
+  <rect x="18" y="18" width="604" height="444" rx="20" fill="none" stroke="url(#violet)" stroke-width="2" opacity=".55"/>
+</svg>
